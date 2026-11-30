@@ -69,5 +69,8 @@ func NewRouter(db *pgxpool.Pool, jwtSecret string) http.Handler {
 	// Notes endpoints
 	h.registerNotesRoutes(r)
 
+	// Playlist endpoints
+	h.registerPlaylistRoutes(r)
+
 	return r
 }
