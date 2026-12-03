@@ -56,17 +56,17 @@ type releaseWithArtists struct {
 
 func (h *Handler) registerReleaseRoutes(r chi.Router) {
 	// Releases
-	r.Post("/api/v1/releases", h.createRelease)
+	r.With(h.adminMiddleware).Post("/api/v1/releases", h.createRelease)
 	r.Get("/api/v1/releases", h.searchReleases)
 	r.Get("/api/v1/releases/{id}", h.getRelease)
-	r.Put("/api/v1/releases/{id}", h.updateRelease)
-	r.Delete("/api/v1/releases/{id}", h.deleteRelease)
+	r.With(h.adminMiddleware).Put("/api/v1/releases/{id}", h.updateRelease)
+	r.With(h.adminMiddleware).Delete("/api/v1/releases/{id}", h.deleteRelease)
 
 	// Release artists
 	r.Get("/api/v1/releases/{id}/artists", h.listReleaseArtists)
-	r.Post("/api/v1/releases/{id}/artists", h.addReleaseArtist)
-	r.Put("/api/v1/releases/{id}/artists/{artist_id}", h.updateReleaseArtist)
-	r.Delete("/api/v1/releases/{id}/artists/{artist_id}", h.removeReleaseArtist)
+	r.With(h.adminMiddleware).Post("/api/v1/releases/{id}/artists", h.addReleaseArtist)
+	r.With(h.adminMiddleware).Put("/api/v1/releases/{id}/artists/{artist_id}", h.updateReleaseArtist)
+	r.With(h.adminMiddleware).Delete("/api/v1/releases/{id}/artists/{artist_id}", h.removeReleaseArtist)
 }
 
 func (h *Handler) createRelease(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"music-platform/internal/auth"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 type contextKey string
@@ -70,4 +72,40 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 func currentUserID(r *http.Request) (int64, bool) {
 	userID, ok := r.Context().Value(userIDContextKey).(int64)
 	return userID, ok
+}
+
+func (h *Handler) adminMiddleware(next http.Handler) http.Handler {
+	return h.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID, ok := currentUserID(r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{
+				"error": "unauthorized",
+			})
+			return
+		}
+
+		role, err := h.queries.GetUserRole(r.Context(), userID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{
+					"error": "user not found",
+				})
+				return
+			}
+
+			writeJSON(w, http.StatusInternalServerError, map[string]string{
+				"error": "failed to check user role",
+			})
+			return
+		}
+
+		if role != "admin" {
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error": "admin access required",
+			})
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	}))
 }
