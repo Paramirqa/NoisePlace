@@ -14,10 +14,10 @@ import (
 )
 
 func (h *Handler) registerArtistRoutes(r chi.Router) {
-	r.Post("/api/v1/artists", h.createArtist)
+	r.With(h.adminMiddleware).Post("/api/v1/artists", h.createArtist)
 	r.Get("/api/v1/artists/{id}", h.getArtist)
 	r.Get("/api/v1/artists", h.searchArtists)
-	r.Put("/api/v1/artists/{id}", h.updateArtist)
+	r.With(h.adminMiddleware).Put("/api/v1/artists/{id}", h.updateArtist)
 }
 
 func (h *Handler) createArtist(w http.ResponseWriter, r *http.Request) {

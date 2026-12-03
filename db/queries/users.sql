@@ -69,3 +69,9 @@ RETURNING
     email,
     created_at,
     updated_at;
+
+-- name: GetUserRole :one
+SELECT role
+FROM users
+WHERE id = sqlc.arg(id)
+LIMIT 1;
