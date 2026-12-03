@@ -347,6 +347,16 @@ func TestCatalogPermissionsIntegration(t *testing.T) {
 	}
 	if createdArtist.ID <= 0 {
 		t.Fatalf("expected positive artist ID, got %d", createdArtist.ID)
+		t.Cleanup(func() {
+			_, err := db.Exec(
+				context.Background(),
+				`DELETE FROM artists WHERE id = $1`,
+				createdArtist.ID,
+			)
+			if err != nil {
+				t.Errorf("delete admin-created artist: %v", err)
+			}
+		})
 	}
 
 	// Admin can update an artist.
