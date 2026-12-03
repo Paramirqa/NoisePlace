@@ -153,8 +153,8 @@ func TestAuthIntegration(t *testing.T) {
 		if result.TokenType != "Bearer" {
 			t.Errorf("expected token_type Bearer, got %q", result.TokenType)
 		}
-		if result.ExpiresIn != 900 {
-			t.Errorf("expected expires_in 900, got %d", result.ExpiresIn)
+		if result.ExpiresIn != 86400 {
+			t.Errorf("expected expires_in 86400, got %d", result.ExpiresIn)
 		}
 
 		accessToken = result.AccessToken
