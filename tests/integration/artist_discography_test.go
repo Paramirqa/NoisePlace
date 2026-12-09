@@ -83,13 +83,37 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 		title string
 		date  any
 	}{
-		{"Discography Release Old", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
-		{"Discography Release New", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
-		{"Discography Release Middle", time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC)},
-		{"Discography Release Undated", nil},
+		{
+			title: "Discography Release Old",
+			date:  time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			title: "Discography Release New",
+			date:  time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			title: "Discography Release Middle",
+			date:  time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			title: "Discography Release Undated",
+			date:  nil,
+		},
 	}
 
 	var releaseIDs []int64
+
+	t.Cleanup(func() {
+		if len(releaseIDs) == 0 {
+			return
+		}
+
+		_, err := db.Exec(context.Background(),
+			`DELETE FROM releases WHERE id = ANY($1)`, releaseIDs)
+		if err != nil {
+			t.Errorf("delete test releases: %v", err)
+		}
+	})
 
 	for _, release := range releases {
 		var id int64
@@ -101,6 +125,7 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create test release %q: %v", release.title, err)
 		}
+
 		releaseIDs = append(releaseIDs, id)
 
 		_, err = db.Exec(ctx, `
@@ -112,24 +137,28 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 		}
 	}
 
-	t.Cleanup(func() {
-		_, err := db.Exec(context.Background(),
-			`DELETE FROM releases WHERE id = ANY($1)`, releaseIDs)
-		if err != nil {
-			t.Errorf("delete test releases: %v", err)
-		}
-	})
-
 	endpoint := fmt.Sprintf("/api/v1/artists/%d/releases", artistID)
 
 	t.Run("public_without_authentication", func(t *testing.T) {
-		response := requestJSON(t, server.URL, http.MethodGet, endpoint, nil, "")
+		response := requestJSON(
+			t,
+			server.URL,
+			http.MethodGet,
+			endpoint,
+			nil,
+			"",
+		)
 		assertCatalogStatus(t, response, http.StatusOK)
 	})
 
 	t.Run("pagination_and_total", func(t *testing.T) {
 		response := requestJSON(
-			t, server.URL, http.MethodGet, endpoint+"?limit=2&offset=0", nil, "",
+			t,
+			server.URL,
+			http.MethodGet,
+			endpoint+"?limit=2&offset=0",
+			nil,
+			"",
 		)
 		assertCatalogStatus(t, response, http.StatusOK)
 
@@ -139,17 +168,54 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 		}
 
 		if len(result.Items) != 2 || result.Total != 4 {
-			t.Fatalf("expected 2 items and total 4, got %d and %d",
-				len(result.Items), result.Total)
+			t.Fatalf(
+				"expected 2 items and total 4, got %d and %d",
+				len(result.Items),
+				result.Total,
+			)
 		}
+
 		if result.Limit != 2 || result.Offset != 0 {
 			t.Errorf("unexpected pagination metadata: %+v", result)
+		}
+
+		secondPage := requestJSON(
+			t,
+			server.URL,
+			http.MethodGet,
+			endpoint+"?limit=2&offset=2",
+			nil,
+			"",
+		)
+		assertCatalogStatus(t, secondPage, http.StatusOK)
+
+		var secondPageResult catalogListResponse
+		if err := json.Unmarshal(secondPage.Body, &secondPageResult); err != nil {
+			t.Fatalf("decode second page response: %v; body: %s",
+				err, secondPage.Body)
+		}
+
+		if len(secondPageResult.Items) != 2 || secondPageResult.Total != 4 {
+			t.Errorf(
+				"expected 2 items and total 4 on second page, got %d and %d",
+				len(secondPageResult.Items),
+				secondPageResult.Total,
+			)
+		}
+
+		if secondPageResult.Limit != 2 || secondPageResult.Offset != 2 {
+			t.Errorf("unexpected second page metadata: %+v", secondPageResult)
 		}
 	})
 
 	t.Run("release_order", func(t *testing.T) {
 		response := requestJSON(
-			t, server.URL, http.MethodGet, endpoint, nil, "",
+			t,
+			server.URL,
+			http.MethodGet,
+			endpoint,
+			nil,
+			"",
 		)
 		assertCatalogStatus(t, response, http.StatusOK)
 
@@ -158,8 +224,9 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 				Title string `json:"title"`
 			} `json:"items"`
 		}
+
 		if err := json.Unmarshal(response.Body, &result); err != nil {
-			t.Fatalf("decode response: %v", err)
+			t.Fatalf("decode response: %v; body: %s", err, response.Body)
 		}
 
 		expected := []string{
@@ -169,17 +236,37 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 			"Discography Release Undated",
 		}
 
+		if len(result.Items) != len(expected) {
+			t.Fatalf(
+				"expected %d releases, got %d; body: %s",
+				len(expected),
+				len(result.Items),
+				response.Body,
+			)
+		}
+
 		for i, title := range expected {
 			if result.Items[i].Title != title {
-				t.Errorf("item %d: expected %q, got %q",
-					i, title, result.Items[i].Title)
+				t.Errorf(
+					"item %d: expected %q, got %q",
+					i,
+					title,
+					result.Items[i].Title,
+				)
 			}
 		}
 	})
 
 	t.Run("empty_discography", func(t *testing.T) {
 		path := fmt.Sprintf("/api/v1/artists/%d/releases", emptyArtistID)
-		response := requestJSON(t, server.URL, http.MethodGet, path, nil, "")
+		response := requestJSON(
+			t,
+			server.URL,
+			http.MethodGet,
+			path,
+			nil,
+			"",
+		)
 		assertCatalogStatus(t, response, http.StatusOK)
 
 		var result catalogListResponse
@@ -194,8 +281,12 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 
 	t.Run("unknown_artist", func(t *testing.T) {
 		response := requestJSON(
-			t, server.URL, http.MethodGet,
-			"/api/v1/artists/9223372036854775807/releases", nil, "",
+			t,
+			server.URL,
+			http.MethodGet,
+			"/api/v1/artists/9223372036854775807/releases",
+			nil,
+			"",
 		)
 		assertCatalogStatus(t, response, http.StatusNotFound)
 	})
@@ -209,13 +300,14 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 			"?offset=abc",
 		} {
 			response := requestJSON(
-				t, server.URL, http.MethodGet, endpoint+query, nil, "",
+				t,
+				server.URL,
+				http.MethodGet,
+				endpoint+query,
+				nil,
+				"",
 			)
 			assertCatalogStatus(t, response, http.StatusBadRequest)
 		}
 	})
-}
-
-func ptrString(value string) *string {
-	return &value
 }

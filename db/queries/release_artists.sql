@@ -1,3 +1,4 @@
+
 -- name: AddReleaseArtist :exec
 INSERT INTO release_artists (
     release_id,
@@ -28,11 +29,14 @@ ORDER BY ra.position, a.name, a.id;
 
 
 -- name: ListArtistReleases :many
-SELECT
-    r.*
+SELECT r.*
 FROM releases AS r
-JOIN release_artists AS ra ON ra.release_id = r.id
-WHERE ra.artist_id = sqlc.arg(artist_id)
+WHERE EXISTS (
+    SELECT 1
+    FROM release_artists AS ra
+    WHERE ra.release_id = r.id
+      AND ra.artist_id = sqlc.arg(artist_id)
+)
 ORDER BY r.release_date DESC NULLS LAST, r.title, r.id
 LIMIT sqlc.arg(page_limit)::INTEGER
 OFFSET sqlc.arg(page_offset)::INTEGER;
@@ -52,8 +56,13 @@ SET
 WHERE release_id = sqlc.arg(release_id)
   AND artist_id = sqlc.arg(artist_id);
 
+
 -- name: CountArtistReleases :one
 SELECT COUNT(*)::BIGINT
 FROM releases AS r
-JOIN release_artists AS ra ON ra.release_id = r.id
-WHERE ra.artist_id = sqlc.arg(artist_id);
+WHERE EXISTS (
+    SELECT 1
+    FROM release_artists AS ra
+    WHERE ra.release_id = r.id
+      AND ra.artist_id = sqlc.arg(artist_id)
+);
