@@ -66,3 +66,17 @@ WHERE EXISTS (
     WHERE ra.release_id = r.id
       AND ra.artist_id = sqlc.arg(artist_id)
 );
+
+-- name: GetReleaseArtistsByReleaseIDs :many
+SELECT
+    ra.release_id,
+    a.id,
+    a.name,
+    a.normalized_name,
+    a.sort_name,
+    ra.role,
+    ra.position
+FROM release_artists AS ra
+JOIN artists AS a ON a.id = ra.artist_id
+WHERE ra.release_id = ANY(sqlc.arg(release_ids)::BIGINT[])
+ORDER BY ra.release_id, ra.position, a.name, a.id;

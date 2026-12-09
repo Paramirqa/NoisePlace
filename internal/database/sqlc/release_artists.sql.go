@@ -111,6 +111,59 @@ func (q *Queries) GetReleaseArtists(ctx context.Context, releaseID int64) ([]Get
 	return items, nil
 }
 
+const getReleaseArtistsByReleaseIDs = `-- name: GetReleaseArtistsByReleaseIDs :many
+SELECT
+    ra.release_id,
+    a.id,
+    a.name,
+    a.normalized_name,
+    a.sort_name,
+    ra.role,
+    ra.position
+FROM release_artists AS ra
+JOIN artists AS a ON a.id = ra.artist_id
+WHERE ra.release_id = ANY($1::BIGINT[])
+ORDER BY ra.release_id, ra.position, a.name, a.id
+`
+
+type GetReleaseArtistsByReleaseIDsRow struct {
+	ReleaseID      int64       `json:"release_id"`
+	ID             int64       `json:"id"`
+	Name           string      `json:"name"`
+	NormalizedName string      `json:"normalized_name"`
+	SortName       pgtype.Text `json:"sort_name"`
+	Role           string      `json:"role"`
+	Position       int32       `json:"position"`
+}
+
+func (q *Queries) GetReleaseArtistsByReleaseIDs(ctx context.Context, releaseIds []int64) ([]GetReleaseArtistsByReleaseIDsRow, error) {
+	rows, err := q.db.Query(ctx, getReleaseArtistsByReleaseIDs, releaseIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetReleaseArtistsByReleaseIDsRow
+	for rows.Next() {
+		var i GetReleaseArtistsByReleaseIDsRow
+		if err := rows.Scan(
+			&i.ReleaseID,
+			&i.ID,
+			&i.Name,
+			&i.NormalizedName,
+			&i.SortName,
+			&i.Role,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listArtistReleases = `-- name: ListArtistReleases :many
 SELECT r.id, r.title, r.release_type, r.release_date, r.description, r.cover_url, r.created_at, r.updated_at
 FROM releases AS r

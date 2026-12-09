@@ -262,8 +262,58 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 		releases = []sqldb.Release{}
 	}
 
-	writeJSON(w, http.StatusOK, listResponse[sqldb.Release]{
-		Items:  releases,
+	// Подготавливаем пустые списки исполнителей для каждого релиза.
+	artistsByRelease := make(
+		map[int64][]sqldb.GetReleaseArtistsRow,
+		len(releases),
+	)
+
+	releaseIDs := make([]int64, 0, len(releases))
+
+	for _, release := range releases {
+		releaseIDs = append(releaseIDs, release.ID)
+		artistsByRelease[release.ID] = []sqldb.GetReleaseArtistsRow{}
+	}
+
+	// Загружаем исполнителей всех релизов одним запросом.
+	if len(releaseIDs) > 0 {
+		artistRows, err := h.queries.GetReleaseArtistsByReleaseIDs(
+			r.Context(),
+			releaseIDs,
+		)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{
+				"error": "failed to get release artists",
+			})
+			return
+		}
+
+		for _, artist := range artistRows {
+			artistsByRelease[artist.ReleaseID] = append(
+				artistsByRelease[artist.ReleaseID],
+				sqldb.GetReleaseArtistsRow{
+					ID:             artist.ID,
+					Name:           artist.Name,
+					NormalizedName: artist.NormalizedName,
+					SortName:       artist.SortName,
+					Role:           artist.Role,
+					Position:       artist.Position,
+				},
+			)
+		}
+	}
+
+	items := make([]releaseWithArtists, 0, len(releases))
+
+	for _, release := range releases {
+		items = append(items, releaseWithArtists{
+			Release: release,
+			Artists: artistsByRelease[release.ID],
+		})
+	}
+
+	writeJSON(w, http.StatusOK, listResponse[releaseWithArtists]{
+		Items:  items,
 		Total:  total,
 		Limit:  limit,
 		Offset: offset,

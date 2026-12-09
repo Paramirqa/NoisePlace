@@ -22,6 +22,26 @@ type catalogListResponse struct {
 	Offset int32             `json:"offset"`
 }
 
+type releaseListResponse struct {
+	Items  []releaseListItem `json:"items"`
+	Total  int64             `json:"total"`
+	Limit  int32             `json:"limit"`
+	Offset int32             `json:"offset"`
+}
+
+type releaseListItem struct {
+	ID      int64               `json:"id"`
+	Title   string              `json:"title"`
+	Artists []releaseListArtist `json:"artists"`
+}
+
+type releaseListArtist struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Position int32  `json:"position"`
+}
+
 func TestCatalogListResponseIntegration(t *testing.T) {
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -54,6 +74,7 @@ func TestCatalogListResponseIntegration(t *testing.T) {
 
 	// Create unique catalog fixtures.
 	var artistIDs []int64
+	artistNames := make([]string, 0, 3)
 
 	for i := 1; i <= 3; i++ {
 		var id int64
@@ -71,6 +92,7 @@ func TestCatalogListResponseIntegration(t *testing.T) {
 		}
 
 		artistIDs = append(artistIDs, id)
+		artistNames = append(artistNames, name)
 	}
 
 	t.Cleanup(func() {
@@ -114,6 +136,49 @@ func TestCatalogListResponseIntegration(t *testing.T) {
 		}
 	})
 
+	// Release 1 has two artists. The featured artist is deliberately
+	// inserted first with a higher position to verify response ordering.
+	relations := []struct {
+		releaseID int64
+		artistID  int64
+		role      string
+		position  int32
+	}{
+		{
+			releaseID: releaseIDs[0],
+			artistID:  artistIDs[1],
+			role:      "featured",
+			position:  1,
+		},
+		{
+			releaseID: releaseIDs[0],
+			artistID:  artistIDs[0],
+			role:      "primary",
+			position:  0,
+		},
+		{
+			releaseID: releaseIDs[1],
+			artistID:  artistIDs[2],
+			role:      "primary",
+			position:  0,
+		},
+	}
+
+	for _, relation := range relations {
+		_, err := db.Exec(ctx, `
+			INSERT INTO release_artists (release_id, artist_id, role, position)
+			VALUES ($1, $2, $3, $4)
+		`,
+			relation.releaseID,
+			relation.artistID,
+			relation.role,
+			relation.position,
+		)
+		if err != nil {
+			t.Fatalf("create test release artist relation: %v", err)
+		}
+	}
+
 	t.Run("artists", func(t *testing.T) {
 		testCatalogListEndpoint(
 			t,
@@ -130,7 +195,180 @@ func TestCatalogListResponseIntegration(t *testing.T) {
 			"/api/v1/releases",
 			"List Response Test Release",
 		)
+
+		t.Run("includes_artists", func(t *testing.T) {
+			testReleaseListArtists(
+				t,
+				server.URL,
+				"List Response Test Release",
+				releaseIDs,
+				artistIDs,
+				artistNames,
+			)
+		})
 	})
+}
+
+func testReleaseListArtists(
+	t *testing.T,
+	baseURL string,
+	query string,
+	releaseIDs []int64,
+	artistIDs []int64,
+	artistNames []string,
+) {
+	t.Helper()
+
+	response := requestJSON(
+		t,
+		baseURL,
+		http.MethodGet,
+		fmt.Sprintf(
+			"/api/v1/releases?query=%s&limit=10&offset=0",
+			url.QueryEscape(query),
+		),
+		nil,
+		"",
+	)
+
+	assertCatalogStatus(t, response, http.StatusOK)
+
+	var result releaseListResponse
+	if err := json.Unmarshal(response.Body, &result); err != nil {
+		t.Fatalf("decode release list response: %v; body: %s", err, response.Body)
+	}
+
+	if result.Items == nil {
+		t.Fatal("expected items array, got null")
+	}
+
+	if len(result.Items) != 3 {
+		t.Fatalf("expected 3 releases, got %d", len(result.Items))
+	}
+
+	if result.Total != 3 {
+		t.Errorf("expected total 3, got %d", result.Total)
+	}
+
+	if result.Limit != 10 {
+		t.Errorf("expected limit 10, got %d", result.Limit)
+	}
+
+	if result.Offset != 0 {
+		t.Errorf("expected offset 0, got %d", result.Offset)
+	}
+
+	releasesByID := make(map[int64]releaseListItem, len(result.Items))
+	for _, release := range result.Items {
+		releasesByID[release.ID] = release
+	}
+
+	// First release: two artists in position order.
+	firstRelease, ok := releasesByID[releaseIDs[0]]
+	if !ok {
+		t.Fatalf("first test release %d not found in response", releaseIDs[0])
+	}
+
+	if firstRelease.Artists == nil {
+		t.Fatal("expected artists array for first release, got null")
+	}
+
+	if len(firstRelease.Artists) != 2 {
+		t.Fatalf("expected 2 artists for first release, got %d", len(firstRelease.Artists))
+	}
+
+	expectedFirstArtists := []releaseListArtist{
+		{
+			ID:       artistIDs[0],
+			Name:     artistNames[0],
+			Role:     "primary",
+			Position: 0,
+		},
+		{
+			ID:       artistIDs[1],
+			Name:     artistNames[1],
+			Role:     "featured",
+			Position: 1,
+		},
+	}
+
+	for i, expected := range expectedFirstArtists {
+		actual := firstRelease.Artists[i]
+
+		if actual.ID != expected.ID {
+			t.Errorf(
+				"first release artist %d: expected ID %d, got %d",
+				i,
+				expected.ID,
+				actual.ID,
+			)
+		}
+
+		if actual.Name != expected.Name {
+			t.Errorf(
+				"first release artist %d: expected name %q, got %q",
+				i,
+				expected.Name,
+				actual.Name,
+			)
+		}
+
+		if actual.Role != expected.Role {
+			t.Errorf(
+				"first release artist %d: expected role %q, got %q",
+				i,
+				expected.Role,
+				actual.Role,
+			)
+		}
+
+		if actual.Position != expected.Position {
+			t.Errorf(
+				"first release artist %d: expected position %d, got %d",
+				i,
+				expected.Position,
+				actual.Position,
+			)
+		}
+	}
+
+	// Second release: one artist.
+	secondRelease, ok := releasesByID[releaseIDs[1]]
+	if !ok {
+		t.Fatalf("second test release %d not found in response", releaseIDs[1])
+	}
+
+	if secondRelease.Artists == nil {
+		t.Fatal("expected artists array for second release, got null")
+	}
+
+	if len(secondRelease.Artists) != 1 {
+		t.Fatalf("expected 1 artist for second release, got %d", len(secondRelease.Artists))
+	}
+
+	secondArtist := secondRelease.Artists[0]
+
+	if secondArtist.ID != artistIDs[2] {
+		t.Errorf("expected second release artist ID %d, got %d", artistIDs[2], secondArtist.ID)
+	}
+
+	if secondArtist.Name != artistNames[2] {
+		t.Errorf("expected second release artist name %q, got %q", artistNames[2], secondArtist.Name)
+	}
+
+	// Third release: no artists, but the JSON field must be an empty array.
+	thirdRelease, ok := releasesByID[releaseIDs[2]]
+	if !ok {
+		t.Fatalf("third test release %d not found in response", releaseIDs[2])
+	}
+
+	if thirdRelease.Artists == nil {
+		t.Fatal("expected empty artists array for third release, got null")
+	}
+
+	if len(thirdRelease.Artists) != 0 {
+		t.Errorf("expected 0 artists for third release, got %d", len(thirdRelease.Artists))
+	}
 }
 
 func testCatalogListEndpoint(
