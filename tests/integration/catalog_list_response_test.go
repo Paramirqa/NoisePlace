@@ -141,6 +141,80 @@ func testCatalogListEndpoint(
 ) {
 	t.Helper()
 
+	t.Run("list_without_query", func(t *testing.T) {
+		response := requestJSON(
+			t,
+			baseURL,
+			http.MethodGet,
+			endpoint+"?limit=2&offset=0",
+			nil,
+			"",
+		)
+
+		assertCatalogStatus(t, response, http.StatusOK)
+
+		var result catalogListResponse
+		if err := json.Unmarshal(response.Body, &result); err != nil {
+			t.Fatalf("decode list response: %v; body: %s", err, response.Body)
+		}
+
+		if len(result.Items) != 2 {
+			t.Errorf("expected 2 items, got %d", len(result.Items))
+		}
+		if result.Total < 3 {
+			t.Errorf("expected total to include all catalog entries, got %d", result.Total)
+		}
+		if result.Limit != 2 {
+			t.Errorf("expected limit 2, got %d", result.Limit)
+		}
+		if result.Offset != 0 {
+			t.Errorf("expected offset 0, got %d", result.Offset)
+		}
+	})
+
+	t.Run("invalid_pagination_parameters", func(t *testing.T) {
+		tests := []struct {
+			name   string
+			params string
+		}{
+			{
+				name:   "zero_limit",
+				params: "limit=0",
+			},
+			{
+				name:   "limit_exceeds_max",
+				params: "limit=101",
+			},
+			{
+				name:   "negative_offset",
+				params: "offset=-1",
+			},
+			{
+				name:   "non_numeric_limit",
+				params: "limit=abc",
+			},
+			{
+				name:   "non_numeric_offset",
+				params: "offset=abc",
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				response := requestJSON(
+					t,
+					baseURL,
+					http.MethodGet,
+					endpoint+"?"+tt.params,
+					nil,
+					"",
+				)
+
+				assertCatalogStatus(t, response, http.StatusBadRequest)
+			})
+		}
+	})
+
 	t.Run("pagination_and_total", func(t *testing.T) {
 		response := requestJSON(
 			t,
