@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"music-platform/internal/database"
 	apihttp "music-platform/internal/http"
@@ -80,11 +81,11 @@ func TestArtistDiscographyIntegration(t *testing.T) {
 
 	releases := []struct {
 		title string
-		date  *string
+		date  any
 	}{
-		{"Discography Release Old", ptrString("2020-01-01")},
-		{"Discography Release New", ptrString("2024-01-01")},
-		{"Discography Release Middle", ptrString("2022-01-01")},
+		{"Discography Release Old", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"Discography Release New", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"Discography Release Middle", time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{"Discography Release Undated", nil},
 	}
 
