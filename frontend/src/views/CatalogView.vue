@@ -57,6 +57,7 @@ watch(search, () => {
 })
 
 watch(isArtists, () => {
+  if (debounceTimer) clearTimeout(debounceTimer)
   search.value = ''
   page.value = 0
   void load()
