@@ -32,3 +32,8 @@ jobs:
 
       - name: Run go vet
         run: go vet ./...
+        
+      - name: Verify Go modules
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
