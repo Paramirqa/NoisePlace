@@ -382,7 +382,8 @@ function goTo(path: string) {
 
 body {
   margin: 0;
-  min-width: 360px;
+  min-width: 320px;
+  overflow-x: hidden;
   background: #0c0b10;
 }
 
@@ -1162,20 +1163,66 @@ button {
 
 @media (max-width: 700px) {
   .sidebar {
-    position: static;
+    position: sticky;
+    top: 0;
     width: 100%;
     height: auto;
-    padding: 15px 18px;
+    padding: 13px 16px 9px;
     border-right: 0;
     border-bottom: 1px solid #29252f;
   }
 
   .brand {
-    margin: 0;
+    margin: 0 0 12px;
   }
 
-  .nav-group,
+  .nav-group {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    width: 100%;
+    margin: 0 0 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  .nav-label {
+    display: none;
+  }
+
+  .nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 9px 10px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .nav-icon {
+    width: auto;
+  }
+
   .sidebar-bottom {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .sidebar-note {
+    display: none;
+  }
+
+  .profile-button {
+    width: auto;
+    margin-left: auto;
+    padding: 4px 0;
+    border-top: 0;
+  }
+
+  .profile-info span {
     display: none;
   }
 
