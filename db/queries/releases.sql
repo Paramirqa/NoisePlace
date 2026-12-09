@@ -46,3 +46,8 @@ RETURNING *;
 -- name: DeleteRelease :execrows
 DELETE FROM releases
 WHERE id = sqlc.arg(id);
+
+-- name: CountSearchReleases :one
+SELECT COUNT(*)::BIGINT
+FROM releases
+WHERE title ILIKE '%' || sqlc.arg(query)::TEXT || '%';

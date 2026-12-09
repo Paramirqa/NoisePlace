@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSearchReleases = `-- name: CountSearchReleases :one
+SELECT COUNT(*)::BIGINT
+FROM releases
+WHERE title ILIKE '%' || $1::TEXT || '%'
+`
+
+func (q *Queries) CountSearchReleases(ctx context.Context, query string) (int64, error) {
+	row := q.db.QueryRow(ctx, countSearchReleases, query)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createRelease = `-- name: CreateRelease :one
 INSERT INTO releases (
 title,

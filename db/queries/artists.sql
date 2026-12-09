@@ -43,3 +43,8 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: CountSearchArtists :one
+SELECT COUNT(*)::BIGINT
+FROM artists
+WHERE normalized_name LIKE '%' || sqlc.arg(query)::TEXT || '%';

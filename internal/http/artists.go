@@ -114,7 +114,7 @@ func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
 	if query == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "query parameter is required",
@@ -161,11 +161,24 @@ func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	total, err := h.queries.CountSearchArtists(r.Context(), query)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "failed to count artists",
+		})
+		return
+	}
+
 	if artists == nil {
 		artists = []sqldb.Artist{}
 	}
 
-	writeJSON(w, http.StatusOK, artists)
+	writeJSON(w, http.StatusOK, listResponse[sqldb.Artist]{
+		Items:  artists,
+		Total:  total,
+		Limit:  limit,
+		Offset: offset,
+	})
 }
 
 func (h *Handler) updateArtist(w http.ResponseWriter, r *http.Request) {

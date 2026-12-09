@@ -256,11 +256,24 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	total, err := h.queries.CountSearchReleases(r.Context(), query)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "failed to count releases",
+		})
+		return
+	}
+
 	if releases == nil {
 		releases = []sqldb.Release{}
 	}
 
-	writeJSON(w, http.StatusOK, releases)
+	writeJSON(w, http.StatusOK, listResponse[sqldb.Release]{
+		Items:  releases,
+		Total:  total,
+		Limit:  limit,
+		Offset: offset,
+	})
 }
 
 func (h *Handler) updateRelease(w http.ResponseWriter, r *http.Request) {

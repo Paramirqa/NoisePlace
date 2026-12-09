@@ -15,6 +15,8 @@ type Querier interface {
 	AddReleaseExternalID(ctx context.Context, arg AddReleaseExternalIDParams) (ReleaseExternalID, error)
 	AddReleaseToLibrary(ctx context.Context, arg AddReleaseToLibraryParams) error
 	AddReleaseToPlaylist(ctx context.Context, arg AddReleaseToPlaylistParams) (PlaylistRelease, error)
+	CountSearchArtists(ctx context.Context, query string) (int64, error)
+	CountSearchReleases(ctx context.Context, query string) (int64, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	// Artist notes
 	CreateArtistNote(ctx context.Context, arg CreateArtistNoteParams) error

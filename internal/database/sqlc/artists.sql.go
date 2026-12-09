@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSearchArtists = `-- name: CountSearchArtists :one
+SELECT COUNT(*)::BIGINT
+FROM artists
+WHERE normalized_name LIKE '%' || $1::TEXT || '%'
+`
+
+func (q *Queries) CountSearchArtists(ctx context.Context, query string) (int64, error) {
+	row := q.db.QueryRow(ctx, countSearchArtists, query)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createArtist = `-- name: CreateArtist :one
 INSERT INTO artists (
     name,
