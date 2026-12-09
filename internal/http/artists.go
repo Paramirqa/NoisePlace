@@ -161,11 +161,24 @@ func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	total, err := h.queries.CountSearchArtists(r.Context(), query)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "failed to count artists",
+		})
+		return
+	}
+
 	if artists == nil {
 		artists = []sqldb.Artist{}
 	}
 
-	writeJSON(w, http.StatusOK, artists)
+	writeJSON(w, http.StatusOK, listResponse[sqldb.Artist]{
+		Items:  artists,
+		Total:  total,
+		Limit:  limit,
+		Offset: offset,
+	})
 }
 
 func (h *Handler) updateArtist(w http.ResponseWriter, r *http.Request) {
