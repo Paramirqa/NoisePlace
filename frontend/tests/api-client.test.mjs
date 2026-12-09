@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { ApiError, request } from '../src/services/http.ts'
 const originalFetch = globalThis.fetch
-const originalStorage = globalThis.sessionStorage
+const originalStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
 afterEach(() => {
   globalThis.fetch = originalFetch
-  if (originalStorage === undefined) delete globalThis.sessionStorage
-  else globalThis.sessionStorage = originalStorage
+  if (originalStorageDescriptor) Object.defineProperty(globalThis, 'sessionStorage', originalStorageDescriptor)
+  else delete globalThis.sessionStorage
 })
 describe('request', () => {
   it('sends JSON requests and decodes the response', async () => {
@@ -20,7 +20,7 @@ describe('request', () => {
     assert.equal(captured.options.headers.get('Content-Type'), 'application/json')
   })
   it('adds a Bearer token only for authenticated requests', async () => {
-    globalThis.sessionStorage = { getItem: () => 'test-token' }
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => 'test-token' } })
     let headers
     globalThis.fetch = async (_url, options) => { headers = options.headers; return new Response('{"ok":true}') }
     await request('/users/me', {}, true)
