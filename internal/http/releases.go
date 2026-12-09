@@ -207,12 +207,6 @@ func (h *Handler) getRelease(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("query"))
-	if query == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "query parameter is required",
-		})
-		return
-	}
 
 	limit := int32(20)
 	offset := int32(0)
