@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -27,7 +27,7 @@ async function load() {
   }
 }
 
-onMounted(load)
+watch(() => route.params.id, load, { immediate: true })
 </script>
 
 <template>
