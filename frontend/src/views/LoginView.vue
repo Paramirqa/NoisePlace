@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
+import { getAuthErrorMessage, useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -72,12 +72,10 @@ async function handleLogin() {
   try {
     await auth.login(email.value, password.value)
 
-    await router.push('/')
+    const redirect = router.currentRoute.value.query.redirect
+    await router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
   } catch (error) {
-    errorMessage.value =
-        error instanceof Error
-            ? error.message
-            : 'Не удалось войти в аккаунт'
+    errorMessage.value = getAuthErrorMessage(error, 'Не удалось войти в аккаунт')
   }
 }
 </script>
