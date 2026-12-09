@@ -51,3 +51,9 @@ SET
     position = sqlc.arg(position)
 WHERE release_id = sqlc.arg(release_id)
   AND artist_id = sqlc.arg(artist_id);
+
+-- name: CountArtistReleases :one
+SELECT COUNT(*)::BIGINT
+FROM releases AS r
+JOIN release_artists AS ra ON ra.release_id = r.id
+WHERE ra.artist_id = sqlc.arg(artist_id);

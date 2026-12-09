@@ -43,6 +43,20 @@ func (q *Queries) AddReleaseArtist(ctx context.Context, arg AddReleaseArtistPara
 	return err
 }
 
+const countArtistReleases = `-- name: CountArtistReleases :one
+SELECT COUNT(*)::BIGINT
+FROM releases AS r
+JOIN release_artists AS ra ON ra.release_id = r.id
+WHERE ra.artist_id = $1
+`
+
+func (q *Queries) CountArtistReleases(ctx context.Context, artistID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countArtistReleases, artistID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getReleaseArtists = `-- name: GetReleaseArtists :many
 SELECT
     a.id,
