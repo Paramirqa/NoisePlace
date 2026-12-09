@@ -22,6 +22,13 @@ router.beforeEach(async (to) => {
   // Restore a session by asking the backend to validate the saved JWT.
   if (!auth.initialized) {
     await auth.initializeAuth()
+  } else if (auth.token && !auth.user) {
+    // Retry validation after a temporary network/server failure.
+    try {
+      await auth.fetchMe()
+    } catch {
+      // fetchMe clears the token on 401; transient errors leave the session untrusted.
+    }
   }
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
