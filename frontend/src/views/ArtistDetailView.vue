@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -41,7 +41,7 @@ async function changePage(nextPage: number) {
   await load()
 }
 
-onMounted(load)
+watch(() => route.params.id, load, { immediate: true })
 </script>
 
 <template>
@@ -51,7 +51,7 @@ onMounted(load)
     <UiCard v-else-if="error">
       <EmptyState title="Не удалось загрузить исполнителя" :description="error" icon="!">
         <UiButton @click="load">Повторить</UiButton>
-      </EmptyLink>
+      </EmptyState>
     </UiCard>
     <template v-else-if="artist">
       <section class="artist-hero">
