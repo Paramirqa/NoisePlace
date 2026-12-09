@@ -40,6 +40,7 @@ type Querier interface {
 	GetPlaylistForUpdate(ctx context.Context, arg GetPlaylistForUpdateParams) (int64, error)
 	GetRelease(ctx context.Context, id int64) (Release, error)
 	GetReleaseArtists(ctx context.Context, releaseID int64) ([]GetReleaseArtistsRow, error)
+	GetReleaseArtistsByReleaseIDs(ctx context.Context, releaseIds []int64) ([]GetReleaseArtistsByReleaseIDsRow, error)
 	GetReleaseByExternalID(ctx context.Context, arg GetReleaseByExternalIDParams) (Release, error)
 	GetReleaseNote(ctx context.Context, arg GetReleaseNoteParams) (UserReleaseNote, error)
 	GetReleaseRating(ctx context.Context, arg GetReleaseRatingParams) (UserReleaseRating, error)
