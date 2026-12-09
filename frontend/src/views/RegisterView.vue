@@ -23,6 +23,9 @@
               autocomplete="username"
               required
               minlength="3"
+              maxlength="32"
+              pattern="[a-zA-Z0-9_]{3,32}"
+              title="От 3 до 32 символов: латинские буквы, цифры и _"
           />
         </div>
 
@@ -84,7 +87,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
+import { getAuthErrorMessage, useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -103,8 +106,13 @@ async function handleRegister() {
     return
   }
 
-  if (password.value.length < 12 || password.value.length > 128) {
-    errorMessage.value = 'Пароль должен содержать от 12 до 128 символов'
+  if (!/^[a-zA-Z0-9_]{3,32}$/.test(username.value)) {
+    errorMessage.value = 'Username должен содержать 3–32 символа: латинские буквы, цифры или _.'
+    return
+  }
+
+  if (new TextEncoder().encode(password.value).length < 12 || new TextEncoder().encode(password.value).length > 128) {
+    errorMessage.value = 'Пароль должен содержать от 12 до 128 байт'
     return
   }
 
@@ -115,12 +123,10 @@ async function handleRegister() {
         password.value
     )
 
-    await router.push('/')
+    const redirect = router.currentRoute.value.query.redirect
+    await router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
   } catch (error) {
-    errorMessage.value =
-        error instanceof Error
-            ? error.message
-            : 'Не удалось создать аккаунт'
+    errorMessage.value = getAuthErrorMessage(error, 'Не удалось создать аккаунт')
   }
 }
 </script>

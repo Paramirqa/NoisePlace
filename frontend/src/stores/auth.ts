@@ -1,167 +1,216 @@
-
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 export interface User {
-    id: number | string
-    username: string
-    email: string
+  id: number | string
+  username: string
+  email: string
+  created_at?: string
+  updated_at?: string
 }
 
-const API_URL =
-    import.meta.env.VITE_API_URL ||
-    'http://localhost:8080/api/v1'
+interface TokenResponse {
+  access_token: string
+  token_type: 'Bearer'
+  expires_in: number
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '')
+const TOKEN_KEY = 'access_token'
+
+function readStoredToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+function saveToken(value: string | null) {
+  try {
+    if (value) sessionStorage.setItem(TOKEN_KEY, value)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // The app remains usable for the current page even if storage is unavailable.
+  }
+}
 
 async function request<T>(
-    endpoint: string,
-    options: RequestInit = {},
-    token?: string
+  endpoint: string,
+  options: RequestInit = {},
+  authenticated = false,
 ): Promise<T> {
-    const headers = new Headers(options.headers)
-
+  const headers = new Headers(options.headers)
+  if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
+  }
 
-    if (token) {
-        headers.set('Authorization', `Bearer ${token}`)
-    }
+  if (authenticated) {
+    const token = readStoredToken()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+  }
 
-    console.log('API_URL:', API_URL)
-    console.log('ENDPOINT:', endpoint)
-    console.log('FULL URL:', `${API_URL}${endpoint}`)
-
-    const response = await fetch(`${API_URL}${endpoint}`, {
-        ...options,
-        headers
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers,
     })
+  } catch {
+    throw new ApiError('Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.', 0)
+  }
 
-    const data = await response.json().catch(() => ({}))
+  if (response.status === 204) return undefined as T
 
-    if (!response.ok) {
-        throw new Error(
-            data.error ||
-            data.message ||
-            `Ошибка сервера: ${response.status}`
-        )
-    }
+  const data = await response.json().catch(() => ({})) as {
+    error?: string
+    message?: string
+  }
 
-    return data as T
+  if (!response.ok) {
+    const fallback =
+      response.status === 401 ? 'Неверный email или пароль.' :
+      response.status === 403 ? 'У вас недостаточно прав для этого действия.' :
+      response.status === 409 ? 'Пользователь с таким username или email уже существует.' :
+      response.status >= 500 ? 'На сервере произошла ошибка. Попробуйте позже.' :
+      'Не удалось выполнить запрос.'
+
+    throw new ApiError(data.error || data.message || fallback, response.status)
+  }
+
+  return data as T
+}
+
+export function getAuthErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiError)) {
+    return error instanceof Error ? error.message : fallback
+  }
+
+  // Keep backend/internal details out of the interface.
+  if (error.status === 0) return error.message
+  if (error.status === 400) return 'Проверьте введённые данные.'
+  if (error.status === 401) return 'Неверный email или пароль. Проверьте данные и попробуйте ещё раз.'
+  if (error.status === 403) return 'Доступ запрещён.'
+  if (error.status === 409) return 'Пользователь с таким username или email уже существует.'
+  if (error.status >= 500) return 'Сервис временно недоступен. Попробуйте позже.'
+  return fallback
 }
 
 export const useAuthStore = defineStore('auth', () => {
-    const token = ref<string | null>(
-        sessionStorage.getItem('access_token')
-    )
+  const token = ref<string | null>(readStoredToken())
+  const user = ref<User | null>(null)
+  const isAuthenticated = computed(() => user.value !== null)
+  const loading = ref(false)
+  const initialized = ref(false)
 
-    const user = ref<User | null>(null)
-    const isAuthenticated = ref(Boolean(token.value))
-    const loading = ref(false)
+  function clearAuth() {
+    token.value = null
+    user.value = null
+    saveToken(null)
+  }
 
-    function clearAuth() {
-        token.value = null
-        user.value = null
-        isAuthenticated.value = false
-        sessionStorage.removeItem('access_token')
+  async function fetchMe(): Promise<User | null> {
+    const currentToken = readStoredToken()
+    token.value = currentToken
+
+    if (!currentToken) {
+      clearAuth()
+      return null
     }
 
-    async function fetchMe() {
-        if (!token.value) {
-            clearAuth()
-            return null
-        }
-
-        try {
-            const userData = await request<User>(
-                '/users/me',
-                { method: 'GET' },
-                token.value
-            )
-
-            user.value = userData
-            isAuthenticated.value = true
-
-            return userData
-        } catch (error) {
-            clearAuth()
-            throw error
-        }
-    }
-
-    async function register(
-        username: string,
-        email: string,
-        password: string
-    ) {
-        loading.value = true
-
-        try {
-            await request<User>('/auth/register', {
-                method: 'POST',
-                body: JSON.stringify({
-                    username,
-                    email,
-                    password
-                })
-            })
-
-            // Backend не возвращает токен при регистрации.
-            // Поэтому после создания аккаунта выполняем вход.
-            return await loginInternal(email, password)
-        } finally {
-            loading.value = false
-        }
-    }
-
-    async function loginInternal(email: string, password: string) {
-        const data = await request<{
-            access_token: string
-            token_type: string
-            expires_in: number
-        }>('/auth/login', {
-            method: 'POST',
-            body: JSON.stringify({
-                email,
-                password
-            })
-        })
-
-        if (!data.access_token) {
-            throw new Error('Сервер не вернул токен авторизации')
-        }
-
-        token.value = data.access_token
-        sessionStorage.setItem('access_token', data.access_token)
-        isAuthenticated.value = true
-
-        try {
-            return await fetchMe()
-        } catch (error) {
-            clearAuth()
-            throw error
-        }
-    }
-
-    async function login(email: string, password: string) {
-        loading.value = true
-
-        try {
-            return await loginInternal(email, password)
-        } finally {
-            loading.value = false
-        }
-    }
-
-    function logout() {
+    try {
+      const userData = await request<User>('/users/me', { method: 'GET' }, true)
+      user.value = userData
+      return userData
+    } catch (error) {
+      user.value = null
+      if (error instanceof ApiError && error.status === 401) {
         clearAuth()
+      }
+      throw error
+    }
+  }
+
+  async function initializeAuth() {
+    if (initialized.value) return
+    initialized.value = true
+
+    if (!readStoredToken()) {
+      clearAuth()
+      return
     }
 
-    return {
-        token,
-        user,
-        isAuthenticated,
-        loading,
-        register,
-        login,
-        logout,
-        fetchMe
+    try {
+      await fetchMe()
+    } catch {
+      // A 401 clears the token. Network/server errors keep it for a later retry,
+      // but the user is not considered authenticated until /users/me succeeds.
     }
+  }
+
+  async function login(email: string, password: string) {
+    loading.value = true
+    try {
+      const data = await request<TokenResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      })
+
+      if (!data.access_token || data.token_type !== 'Bearer') {
+        throw new ApiError('Сервер вернул некорректный ответ авторизации.', 500)
+      }
+
+      token.value = data.access_token
+      saveToken(data.access_token)
+      user.value = null
+
+      return await fetchMe()
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function register(username: string, email: string, password: string) {
+    loading.value = true
+    try {
+      await request<User>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ username, email, password }),
+      })
+
+      // The registration endpoint returns a user, not a JWT.
+      // Sign in after successful registration.
+      return await login(email, password)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function logout() {
+    clearAuth()
+    initialized.value = true
+  }
+
+  return {
+    token,
+    user,
+    isAuthenticated,
+    loading,
+    initialized,
+    register,
+    login,
+    logout,
+    fetchMe,
+    initializeAuth,
+  }
 })
