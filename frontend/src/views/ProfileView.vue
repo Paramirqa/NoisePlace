@@ -1,299 +1,553 @@
-
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useAuthStore } from '@/stores/auth'
+import { computed, onMounted, ref } from 'vue'
+import { useAuthStore, getAuthErrorMessage } from '@/stores/auth'
 
-const authStore = useAuthStore()
+const auth = useAuthStore()
+const user = computed(() => auth.user)
 
-const isEditing = ref(false)
-const username = ref(authStore.user?.username ?? '')
-const description = ref('')
+const isLoading = ref(true)
+const errorMessage = ref('')
+const isEditDialogOpen = ref(false)
 
-const user = computed(() => authStore.user)
+const formattedCreatedAt = computed(() => formatDate(user.value?.created_at))
+const formattedUpdatedAt = computed(() => formatDate(user.value?.updated_at))
 
-function startEditing() {
-  username.value = user.value?.username ?? ''
-  isEditing.value = true
+function formatDate(value?: string): string {
+  if (!value) return 'Не указана'
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Не указана'
+
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
 }
 
-function cancelEditing() {
-  isEditing.value = false
-  username.value = user.value?.username ?? ''
+async function loadProfile() {
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    await auth.fetchMe()
+  } catch (error) {
+    errorMessage.value = getAuthErrorMessage(
+      error,
+      'Не удалось загрузить данные профиля. Попробуйте ещё раз.',
+    )
+  } finally {
+    isLoading.value = false
+  }
 }
+
+function openEditDialog() {
+  isEditDialogOpen.value = true
+}
+
+function closeEditDialog() {
+  isEditDialogOpen.value = false
+}
+
+onMounted(loadProfile)
 </script>
 
 <template>
   <main class="profile-page">
-    <section class="profile-container">
-      <div class="profile-header">
-        <div class="avatar">
-          {{ user?.username?.charAt(0).toUpperCase() || '?' }}
+    <div class="profile-container">
+      <header class="page-heading">
+        <div>
+          <p class="eyebrow">NOISEPLACE / ACCOUNT</p>
+          <h1>Мой профиль</h1>
+          <p class="page-description">Информация о вашем аккаунте NoisePlace.</p>
         </div>
+      </header>
 
-        <div class="profile-info">
-          <span class="profile-label">MY PROFILE</span>
-          <h1>{{ user?.username || 'Пользователь' }}</h1>
-          <p>{{ user?.email }}</p>
-          <span class="profile-status">Участник NoisePlace</span>
-        </div>
+      <section v-if="isLoading" class="state-card" aria-live="polite">
+        <span class="loader" aria-hidden="true"></span>
+        <p>Загружаем данные профиля…</p>
+      </section>
 
-        <button class="edit-button" @click="startEditing">
-          Редактировать профиль
+      <section v-else-if="errorMessage" class="state-card error-state" role="alert">
+        <div class="state-icon" aria-hidden="true">!</div>
+        <h2>Не удалось загрузить профиль</h2>
+        <p>{{ errorMessage }}</p>
+        <button class="primary-button" type="button" @click="loadProfile">
+          Повторить
         </button>
-      </div>
-
-      <div class="profile-divider"></div>
-
-      <section class="about-section">
-        <h2>О себе</h2>
-        <p>{{ description || 'Здесь пока ничего нет.' }}</p>
       </section>
 
-      <section class="library-section">
-        <div class="section-heading">
+      <template v-else-if="user">
+        <section class="profile-card">
+          <div class="avatar" aria-hidden="true">
+            {{ user.username.charAt(0).toUpperCase() }}
+          </div>
+
+          <div class="identity">
+            <p class="eyebrow">ЛИЧНЫЙ АККАУНТ</p>
+            <h2>{{ user.username }}</h2>
+            <p class="email">{{ user.email }}</p>
+          </div>
+
+          <button class="secondary-button edit-button" type="button" @click="openEditDialog">
+            Редактировать профиль
+          </button>
+        </section>
+
+        <section class="details-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ACCOUNT DETAILS</p>
+              <h2>Данные аккаунта</h2>
+            </div>
+            <span class="private-label">Видно только вам</span>
+          </div>
+
+          <dl class="details-list">
+            <div class="detail-row">
+              <dt>Username</dt>
+              <dd>{{ user.username }}</dd>
+            </div>
+            <div class="detail-row">
+              <dt>Email</dt>
+              <dd>{{ user.email }}</dd>
+            </div>
+            <div class="detail-row">
+              <dt>Дата регистрации</dt>
+              <dd>{{ formattedCreatedAt }}</dd>
+            </div>
+            <div class="detail-row">
+              <dt>Последнее обновление</dt>
+              <dd>{{ formattedUpdatedAt }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="future-card">
+          <div class="future-icon" aria-hidden="true">♫</div>
           <div>
-            <span class="section-label">YOUR MUSIC SPACE</span>
-            <h2>Моя библиотека</h2>
+            <p class="eyebrow">YOUR MUSIC SPACE</p>
+            <h2>Ваше пространство в NoisePlace</h2>
+            <p>
+              Здесь в дальнейшем появятся публичная информация профиля,
+              музыкальная библиотека и плейлисты.
+            </p>
           </div>
-        </div>
+        </section>
+      </template>
+    </div>
 
-        <div class="empty-library">
-          <div class="music-icon">♫</div>
-          <h3>Твоя музыкальная история начинается здесь</h3>
-          <p>
-            Создавай плейлисты, сохраняй любимые треки
-            и делись музыкой с сообществом.
-          </p>
+    <div
+      v-if="isEditDialogOpen"
+      class="modal-backdrop"
+      role="presentation"
+      @click.self="closeEditDialog"
+      @keydown.esc="closeEditDialog"
+    >
+      <section
+        class="edit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-dialog-title"
+      >
+        <button class="close-button" type="button" aria-label="Закрыть" @click="closeEditDialog">
+          ×
+        </button>
+        <p class="eyebrow">PROFILE SETTINGS</p>
+        <h2 id="edit-dialog-title">Редактирование профиля</h2>
+        <p class="dialog-description">
+          Форма подготовлена для будущего редактирования. Сейчас backend API
+          позволяет получать данные аккаунта, но не предоставляет endpoint для их изменения.
+        </p>
+
+        <label for="profile-username">Username</label>
+        <input id="profile-username" :value="user?.username" type="text" disabled />
+
+        <label for="profile-email">Email</label>
+        <input id="profile-email" :value="user?.email" type="email" disabled />
+
+        <p class="form-hint">
+          После появления endpoint редактирования здесь можно будет изменить
+          доступные публичные данные профиля.
+        </p>
+
+        <div class="dialog-actions">
+          <button class="primary-button" type="button" @click="closeEditDialog">
+            Понятно
+          </button>
         </div>
       </section>
-
-      <div v-if="isEditing" class="modal-overlay">
-        <div class="edit-modal">
-          <h2>Редактировать профиль</h2>
-
-          <label>Имя пользователя</label>
-          <input v-model="username" type="text" />
-
-          <label>О себе</label>
-          <textarea v-model="description"></textarea>
-
-          <div class="modal-actions">
-            <button class="cancel-button" @click="cancelEditing">
-              Отмена
-            </button>
-            <button class="save-button" disabled>
-              Сохранение пока недоступно
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .profile-page {
-  min-height: 100vh;
+  min-height: calc(100vh - 75px);
+  padding: 48px 24px 72px;
+  color: #f5f3f8;
   background: #101014;
-  color: #f5f3f7;
-  padding: 55px 7%;
 }
 
 .profile-container {
-  max-width: 1100px;
+  width: min(100%, 920px);
   margin: 0 auto;
 }
 
-.profile-header {
+.page-heading {
+  margin-bottom: 30px;
+}
+
+.eyebrow {
+  margin: 0 0 9px;
+  color: #a78bfa;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 36px);
+}
+
+.page-description,
+.dialog-description {
+  color: #a49eae;
+  line-height: 1.65;
+}
+
+.page-description {
+  margin: 9px 0 0;
+}
+
+.profile-card,
+.details-card,
+.future-card,
+.state-card {
+  border: 1px solid #302b39;
+  border-radius: 16px;
+  background: #17151d;
+}
+
+.profile-card {
   display: flex;
   align-items: center;
-  gap: 28px;
-  flex-wrap: wrap;
+  gap: 22px;
+  padding: 28px;
 }
 
 .avatar {
-  width: 115px;
-  height: 115px;
+  display: grid;
+  flex: 0 0 82px;
+  width: 82px;
+  height: 82px;
+  place-items: center;
   border-radius: 50%;
   background: linear-gradient(135deg, #a855f7, #5926a5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 44px;
-  font-weight: 700;
+  color: white;
+  font-size: 32px;
+  font-weight: 800;
 }
 
-.profile-info {
+.identity {
+  min-width: 0;
   flex: 1;
 }
 
-.profile-label,
-.section-label {
-  color: #a78bfa;
-  font-size: 11px;
-  letter-spacing: 2px;
-  font-weight: 700;
+.identity h2 {
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 25px;
 }
 
-.profile-info h1 {
-  font-size: 32px;
-  margin: 8px 0;
-}
-
-.profile-info p {
-  color: #9994a3;
-  margin: 0 0 12px;
-}
-
-.profile-status {
-  color: #bba3ee;
-  font-size: 13px;
+.email {
+  margin: 7px 0 0;
+  color: #aaa3b4;
+  overflow-wrap: anywhere;
 }
 
 button {
-  cursor: pointer;
-  border: none;
+  border: 0;
   border-radius: 9px;
-  padding: 12px 19px;
-  font-weight: 600;
+  padding: 11px 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.edit-button {
-  background: #25212f;
+.primary-button {
+  background: #8663ee;
   color: white;
-  border: 1px solid #514064;
 }
 
-.edit-button:hover {
+.primary-button:hover {
+  background: #9879f4;
+}
+
+.secondary-button {
+  border: 1px solid #514064;
+  background: #25212f;
+  color: #f5f3f8;
+}
+
+.secondary-button:hover {
   background: #342944;
 }
 
-.profile-divider {
-  height: 1px;
-  background: #292630;
-  margin: 38px 0;
+.details-card {
+  margin-top: 20px;
+  padding: 26px 28px;
 }
 
-.about-section h2,
-.library-section h2 {
-  font-size: 21px;
-  margin-bottom: 15px;
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.about-section p {
-  color: #9994a3;
+.section-heading h2,
+.future-card h2 {
+  margin: 0;
+  font-size: 19px;
 }
 
-.library-section {
-  margin-top: 55px;
+.private-label {
+  border: 1px solid #3c3548;
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: #bcb2cb;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
-.empty-library {
-  margin-top: 22px;
-  border: 1px dashed #42364f;
-  border-radius: 15px;
-  background: #17151d;
+.details-list {
+  margin: 20px 0 0;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 0;
+  border-top: 1px solid #2b2633;
+}
+
+.detail-row dt {
+  color: #a49eae;
+}
+
+.detail-row dd {
+  margin: 0;
+  color: #f2eef8;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.future-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-top: 20px;
+  padding: 25px 28px;
+}
+
+.future-icon {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: #2a2038;
+  color: #c5a5ff;
+  font-size: 25px;
+}
+
+.future-card p:last-child {
+  max-width: 650px;
+  margin: 9px 0 0;
+  color: #a49eae;
+  line-height: 1.65;
+}
+
+.state-card {
+  display: flex;
+  min-height: 230px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
   text-align: center;
-  padding: 55px 20px;
 }
 
-.music-icon {
-  color: #b78af6;
-  font-size: 42px;
-}
-
-.empty-library h3 {
-  font-size: 18px;
-}
-
-.empty-library p {
-  color: #9994a3;
-  max-width: 430px;
-  margin: 12px auto 0;
+.state-card p {
+  max-width: 520px;
+  color: #aaa3b4;
   line-height: 1.6;
 }
 
-.modal-overlay {
+.state-card h2 {
+  margin: 14px 0 0;
+  font-size: 20px;
+}
+
+.error-state {
+  border-color: #65404a;
+}
+
+.state-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: #492b36;
+  color: #ffb4c1;
+  font-weight: 800;
+}
+
+.loader {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #463b58;
+  border-top-color: #a78bfa;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.modal-backdrop {
   position: fixed;
   inset: 0;
-  background: #000b;
+  z-index: 200;
   display: grid;
   place-items: center;
   padding: 20px;
-  z-index: 10;
+  background: #050408d9;
 }
 
-.edit-modal {
-  background: #1c1922;
-  border: 1px solid #42364f;
+.edit-dialog {
+  position: relative;
+  width: min(100%, 480px);
+  padding: 30px;
+  border: 1px solid #463b55;
   border-radius: 16px;
-  padding: 28px;
-  width: 100%;
-  max-width: 460px;
+  background: #1b1822;
+  box-shadow: 0 24px 80px #0008;
 }
 
-.edit-modal h2 {
-  margin-top: 0;
+.edit-dialog h2 {
+  margin: 0;
+  font-size: 23px;
 }
 
-.edit-modal label {
+.dialog-description {
+  margin: 12px 0 22px;
+  font-size: 13px;
+}
+
+.edit-dialog label {
   display: block;
-  margin: 18px 0 8px;
-  color: #c5bdd0;
+  margin: 16px 0 7px;
+  color: #c9c1d3;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.edit-modal input,
-.edit-modal textarea {
-  width: 100%;
+.edit-dialog input {
   box-sizing: border-box;
+  width: 100%;
   padding: 12px;
-  border: 1px solid #443b50;
+  border: 1px solid #3c3548;
   border-radius: 8px;
-  background: #111016;
-  color: white;
+  background: #121016;
+  color: #a49eae;
 }
 
-.edit-modal textarea {
-  min-height: 90px;
-  resize: vertical;
+.form-hint {
+  margin: 16px 0 0;
+  color: #91899d;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
-.modal-actions {
+.dialog-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  justify-content: flex-end;
   margin-top: 22px;
 }
 
-.cancel-button {
-  background: #302a38;
-  color: white;
+.close-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 8px;
+  background: transparent;
+  color: #aaa3b4;
+  font-size: 25px;
 }
 
-.save-button {
-  background: #7650b4;
-  color: white;
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .profile-page {
-    padding: 35px 20px;
+    padding: 32px 16px 52px;
   }
 
-  .profile-header {
+  .profile-card {
     align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 22px;
   }
 
   .avatar {
-    width: 80px;
-    height: 80px;
-    font-size: 30px;
+    flex-basis: 64px;
+    width: 64px;
+    height: 64px;
+    font-size: 26px;
   }
 
-  .profile-info h1 {
-    font-size: 24px;
+  .identity {
+    flex-basis: calc(100% - 90px);
+  }
+
+  .identity h2 {
+    font-size: 21px;
+  }
+
+  .edit-button {
+    width: 100%;
+  }
+
+  .details-card,
+  .future-card {
+    padding: 22px;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-row {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .detail-row dd {
+    text-align: left;
+  }
+
+  .future-card {
+    flex-direction: column;
+  }
+
+  .edit-dialog {
+    padding: 26px 22px;
   }
 }
 </style>
