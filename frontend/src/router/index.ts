@@ -6,6 +6,9 @@ import RegisterView from '@/views/RegisterView.vue'
 import HomeView from '@/views/HomeView.vue'
 import ProfileView from '@/views/ProfileView.vue'
 import SectionView from '@/views/SectionView.vue'
+import CatalogView from '@/views/CatalogView.vue'
+import ArtistDetailView from '@/views/ArtistDetailView.vue'
+import ReleaseDetailView from '@/views/ReleaseDetailView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 
 const router = createRouter({
@@ -15,15 +18,17 @@ const router = createRouter({
     {
       path: '/artists',
       name: 'artists',
-      component: SectionView,
+      component: CatalogView,
       meta: { title: 'Исполнители', description: 'Открывай новых артистов и знакомься с их музыкой.' },
     },
     {
       path: '/releases',
       name: 'releases',
-      component: SectionView,
+      component: CatalogView,
       meta: { title: 'Релизы', description: 'Исследуй альбомы, EP и синглы.' },
     },
+    { path: '/artists/:id', name: 'artist-detail', component: ArtistDetailView },
+    { path: '/releases/:id', name: 'release-detail', component: ReleaseDetailView },
     {
       path: '/search',
       name: 'search',
