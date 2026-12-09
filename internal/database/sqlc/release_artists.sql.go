@@ -43,6 +43,24 @@ func (q *Queries) AddReleaseArtist(ctx context.Context, arg AddReleaseArtistPara
 	return err
 }
 
+const countArtistReleases = `-- name: CountArtistReleases :one
+SELECT COUNT(*)::BIGINT
+FROM releases AS r
+WHERE EXISTS (
+    SELECT 1
+    FROM release_artists AS ra
+    WHERE ra.release_id = r.id
+      AND ra.artist_id = $1
+)
+`
+
+func (q *Queries) CountArtistReleases(ctx context.Context, artistID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countArtistReleases, artistID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getReleaseArtists = `-- name: GetReleaseArtists :many
 SELECT
     a.id,
@@ -94,11 +112,14 @@ func (q *Queries) GetReleaseArtists(ctx context.Context, releaseID int64) ([]Get
 }
 
 const listArtistReleases = `-- name: ListArtistReleases :many
-SELECT
-    r.id, r.title, r.release_type, r.release_date, r.description, r.cover_url, r.created_at, r.updated_at
+SELECT r.id, r.title, r.release_type, r.release_date, r.description, r.cover_url, r.created_at, r.updated_at
 FROM releases AS r
-JOIN release_artists AS ra ON ra.release_id = r.id
-WHERE ra.artist_id = $1
+WHERE EXISTS (
+    SELECT 1
+    FROM release_artists AS ra
+    WHERE ra.release_id = r.id
+      AND ra.artist_id = $1
+)
 ORDER BY r.release_date DESC NULLS LAST, r.title, r.id
 LIMIT $3::INTEGER
 OFFSET $2::INTEGER
