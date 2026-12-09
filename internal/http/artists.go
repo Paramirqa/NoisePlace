@@ -114,7 +114,7 @@ func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
 	if query == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "query parameter is required",
