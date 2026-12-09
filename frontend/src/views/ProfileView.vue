@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useAuthStore, getAuthErrorMessage } from '@/stores/auth'
+import { ApiError, useAuthStore, getAuthErrorMessage } from '@/stores/auth'
+import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
+const router = useRouter()
 const user = computed(() => auth.user)
 
 const isLoading = ref(true)
@@ -32,6 +34,11 @@ async function loadProfile() {
   try {
     await auth.fetchMe()
   } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await router.replace({ name: 'login', query: { redirect: '/profile' } })
+      return
+    }
+
     errorMessage.value = getAuthErrorMessage(
       error,
       'Не удалось загрузить данные профиля. Попробуйте ещё раз.',
