@@ -5,7 +5,6 @@ import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const router = useRouter()
-
 const search = ref('')
 
 function handleLogout() {
@@ -15,73 +14,41 @@ function handleLogout() {
 
 function handleSearch() {
   const query = search.value.trim()
-
-  if (query) {
-    router.push({
-      path: '/search',
-      query: { q: query },
-    })
-  }
+  if (query) router.push({ name: 'search', query: { q: query } })
 }
 </script>
 
 <template>
   <header class="header">
     <div class="header-container">
-      <RouterLink to="/" class="logo">
+      <RouterLink to="/" class="logo" aria-label="NoisePlace — главная">
         <span class="logo-icon">N</span>
         <span>noise<span class="logo-accent">place</span></span>
       </RouterLink>
 
-      <nav class="navigation">
-        <RouterLink to="/" class="nav-link">
-          Главная
-        </RouterLink>
-        <RouterLink to="/artists" class="nav-link">
-          Исполнители
-        </RouterLink>
-        <RouterLink to="/releases" class="nav-link">
-          Релизы
-        </RouterLink>
-        <RouterLink to="/playlists" class="nav-link">
-          Подборки
-        </RouterLink>
+      <nav class="navigation" aria-label="Основная навигация">
+        <RouterLink to="/" class="nav-link" exact-active-class="is-active">Главная</RouterLink>
+        <RouterLink to="/artists" class="nav-link" active-class="is-active">Исполнители</RouterLink>
+        <RouterLink to="/releases" class="nav-link" active-class="is-active">Релизы</RouterLink>
+        <RouterLink v-if="auth.isAuthenticated" to="/library" class="nav-link" active-class="is-active">Моя библиотека</RouterLink>
+        <RouterLink v-if="auth.isAuthenticated" to="/profile" class="nav-link" active-class="is-active">Мой профиль</RouterLink>
       </nav>
 
       <div class="header-actions">
-        <label class="search-box">
-          <span>⌕</span>
-          <input
-              v-model="search"
-              placeholder="Найти релиз или исполнителя..."
-              @keydown.enter="handleSearch"
-          />
-          <kbd>⌘ K</kbd>
-        </label>
-
-        <button class="notification-button" aria-label="Уведомления">
-          ♧
-        </button>
+        <form class="search-box" role="search" @submit.prevent="handleSearch">
+          <span aria-hidden="true">⌕</span>
+          <input v-model="search" aria-label="Поиск по каталогу" placeholder="Найти музыку..." />
+          <kbd>↵</kbd>
+        </form>
 
         <div class="auth-actions">
           <template v-if="!auth.isAuthenticated">
-            <RouterLink to="/login" class="login-button">
-              Войти
-            </RouterLink>
-
-            <RouterLink to="/register" class="register-button">
-              Регистрация
-            </RouterLink>
+            <RouterLink to="/login" class="login-button">Войти</RouterLink>
+            <RouterLink to="/register" class="register-button">Регистрация</RouterLink>
           </template>
-
           <template v-else>
-            <RouterLink to="/profile" class="username">
-              {{ auth.user?.username || 'Мой профиль' }}
-            </RouterLink>
-
-            <button class="logout-button" @click="handleLogout">
-              Выйти
-            </button>
+            <RouterLink to="/profile" class="username">{{ auth.user?.username || 'Мой профиль' }}</RouterLink>
+            <button class="logout-button" type="button" @click="handleLogout">Выйти</button>
           </template>
         </div>
       </div>
@@ -91,33 +58,32 @@ function handleSearch() {
 
 <style scoped>
 .header {
-  width: 100%;
-  background: #0e0d13;
-  border-bottom: 1px solid #24212b;
   position: sticky;
   top: 0;
   z-index: 100;
+  width: 100%;
+  background: #0e0d13;
+  border-bottom: 1px solid #24212b;
 }
-
 .header-container {
-  min-height: 75px;
-  padding: 0 5%;
+  width: min(100%, 1600px);
+  min-height: 72px;
+  margin: 0 auto;
+  padding: 12px clamp(16px, 4vw, 56px);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
 }
-
 .logo {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: white;
+  color: #fff;
   font: 800 21px 'Manrope', sans-serif;
   text-decoration: none;
   white-space: nowrap;
 }
-
 .logo-icon {
   width: 32px;
   height: 32px;
@@ -127,37 +93,24 @@ function handleSearch() {
   background: #8663ee;
   font-size: 19px;
 }
-
-.logo-accent {
-  color: #9b87d8;
-}
-
+.logo-accent { color: #9b87d8; }
 .navigation {
   display: flex;
   align-items: center;
-  gap: 18px;
+  justify-content: center;
+  gap: clamp(10px, 1.8vw, 24px);
 }
-
 .nav-link {
   color: #96919f;
   text-decoration: none;
   font-size: 12px;
   white-space: nowrap;
+  transition: color .2s;
 }
-
-.nav-link:hover,
-.nav-link.router-link-active {
-  color: white;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
+.nav-link:hover, .nav-link.is-active { color: #fff; }
+.header-actions { display: flex; align-items: center; gap: 12px; }
 .search-box {
-  width: 240px;
+  width: clamp(150px, 18vw, 240px);
   height: 38px;
   display: flex;
   align-items: center;
@@ -168,7 +121,6 @@ function handleSearch() {
   background: #15131b;
   color: #918a9e;
 }
-
 .search-box input {
   width: 100%;
   min-width: 0;
@@ -178,38 +130,14 @@ function handleSearch() {
   background: transparent;
   font-size: 11px;
 }
-
-.search-box kbd {
-  white-space: nowrap;
-  color: #777180;
-  font-size: 10px;
-}
-
-.notification-button {
-  width: 36px;
-  height: 36px;
-  border: 1px solid #2b2733;
-  border-radius: 7px;
-  background: #15131b;
-  color: #b6a4e8;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-.auth-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.login-button,
-.register-button,
-.logout-button {
+.search-box kbd { color: #777180; font-size: 10px; }
+.auth-actions { display: flex; align-items: center; gap: 8px; }
+.login-button, .register-button, .logout-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 38px;
-  padding: 0 13px;
+  padding: 0 12px;
   border-radius: 7px;
   text-decoration: none;
   white-space: nowrap;
@@ -217,62 +145,21 @@ function handleSearch() {
   font-weight: 700;
   cursor: pointer;
 }
-
-.login-button {
-  color: #eee9f8;
-  border: 1px solid #393244;
-  background: #15131b;
+.login-button { color: #eee9f8; border: 1px solid #393244; background: #15131b; }
+.register-button { color: white; border: 1px solid #8464d7; background: #8464d7; }
+.username { color: #eee9f8; font-size: 12px; font-weight: 700; text-decoration: none; }
+.logout-button { color: #d1c5ff; background: transparent; border: 1px solid #65509b; }
+@media (max-width: 1050px) {
+  .header-container { flex-wrap: wrap; gap: 12px; }
+  .navigation { order: 3; width: 100%; justify-content: flex-start; overflow-x: auto; padding: 4px 0; }
+  .header-actions { margin-left: auto; }
 }
-
-.register-button {
-  color: white;
-  border: 1px solid #8464d7;
-  background: #8464d7;
-}
-
-.username {
-  color: #eee9f8;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.logout-button {
-  color: #d1c5ff;
-  background: transparent;
-  border: 1px solid #65509b;
-}
-
-@media (max-width: 1100px) {
-  .navigation {
-    display: none;
-  }
-
-  .header-container {
-    flex-wrap: wrap;
-    padding-top: 12px;
-    padding-bottom: 12px;
-  }
-}
-
-@media (max-width: 700px) {
-  .header-container {
-    gap: 12px;
-  }
-
-  .header-actions {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .search-box {
-    width: 100%;
-    flex: 1 1 100%;
-  }
-
-  .auth-actions {
-    margin-left: auto;
-  }
+@media (max-width: 620px) {
+  .header-container { align-items: center; }
+  .header-actions { width: 100%; flex-wrap: wrap; }
+  .search-box { width: 100%; flex: 1 1 100%; }
+  .navigation { gap: 18px; }
+  .auth-actions { margin-left: auto; }
+  .nav-link { padding: 7px 0; }
 }
 </style>
