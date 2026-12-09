@@ -112,7 +112,7 @@ async function handleRegister() {
   }
 
   if (new TextEncoder().encode(password.value).length < 12 || new TextEncoder().encode(password.value).length > 128) {
-    errorMessage.value = 'Пароль должен содержать от 12 до 128 символов'
+    errorMessage.value = 'Пароль должен содержать от 12 до 128 байт'
     return
   }
 
