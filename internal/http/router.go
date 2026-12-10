@@ -34,6 +34,7 @@ func NewRouter(db *pgxpool.Pool, jwtSecret string) http.Handler {
 			"GET",
 			"POST",
 			"PUT",
+			"PATCH",
 			"DELETE",
 			"OPTIONS",
 		},
