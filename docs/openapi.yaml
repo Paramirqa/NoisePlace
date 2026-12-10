@@ -1,4 +1,3 @@
-
 openapi: 3.1.0
 
 info:
@@ -6,9 +5,8 @@ info:
   version: 1.0.0
   description: |
     REST API for the NoisePlace music platform.
-
-    Provides endpoints for authentication, users, artists, releases,
-    release artists, personal library, ratings, and private notes.
+    Provides authentication, catalog, artist discography, personal library,
+    ratings, private notes, and personal playlists.
 
 servers:
   - url: http://localhost:8080
@@ -22,7 +20,7 @@ tags:
   - name: Users
     description: Current user information
   - name: Artists
-    description: Artist catalog
+    description: Artist catalog and discography
   - name: Releases
     description: Release catalog
   - name: Release artists
@@ -33,6 +31,8 @@ tags:
     description: Current user's music library
   - name: Notes
     description: Private user notes
+  - name: Playlists
+    description: Current user's personal playlists
 
 security:
   - BearerAuth: []
@@ -172,50 +172,33 @@ paths:
   /api/v1/artists:
     get:
       tags: [Artists]
-      summary: Search artists
+      summary: List and search artists
       operationId: searchArtists
       security: []
       parameters:
         - name: query
           in: query
-          required: true
-          description: Search query
+          required: false
+          description: Optional artist name search query
           schema:
             type: string
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-        - name: offset
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-            default: 0
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
-          description: Matching artists
+          description: Paginated artist results
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Artist"
+                $ref: "#/components/schemas/PaginatedArtists"
         "400":
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     post:
       tags: [Artists]
-      summary: Create an artist
+      summary: Create an artist (admin only)
       operationId: createArtist
-      security: []
       requestBody:
         required: true
         content:
@@ -231,6 +214,10 @@ paths:
                 $ref: "#/components/schemas/Artist"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
 
@@ -259,12 +246,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     put:
       tags: [Artists]
-      summary: Update an artist
+      summary: Update an artist (admin only)
       operationId: updateArtist
-      security: []
       requestBody:
         required: true
         content:
@@ -278,6 +263,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Artist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Artist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/artists/{artistID}/releases:
+    parameters:
+      - $ref: "#/components/parameters/ArtistID"
+    get:
+      tags: [Artists]
+      summary: Get an artist's discography
+      operationId: getArtistDiscography
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Paginated artist discography
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedArtistDiscography"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -318,50 +336,33 @@ paths:
   /api/v1/releases:
     get:
       tags: [Releases]
-      summary: Search releases
+      summary: List and search releases
       operationId: searchReleases
       security: []
       parameters:
         - name: query
           in: query
-          required: true
-          description: Search query
+          required: false
+          description: Optional release title search query
           schema:
             type: string
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-        - name: offset
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-            default: 0
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
-          description: Matching releases
+          description: Paginated release results
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Release"
+                $ref: "#/components/schemas/PaginatedReleases"
         "400":
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     post:
       tags: [Releases]
-      summary: Create a release
+      summary: Create a release (admin only)
       operationId: createRelease
-      security: []
       requestBody:
         required: true
         content:
@@ -377,6 +378,10 @@ paths:
                 $ref: "#/components/schemas/ReleaseWithArtists"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           description: Conflicting record already exists
           content:
@@ -411,12 +416,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     put:
       tags: [Releases]
-      summary: Update a release
+      summary: Update a release (admin only)
       operationId: updateRelease
-      security: []
       requestBody:
         required: true
         content:
@@ -432,6 +435,10 @@ paths:
                 $ref: "#/components/schemas/ReleaseWithArtists"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: Release not found
           content:
@@ -440,17 +447,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     delete:
       tags: [Releases]
-      summary: Delete a release
+      summary: Delete a release (admin only)
       operationId: deleteRelease
-      security: []
       responses:
         "204":
           description: Release deleted
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: Release not found
           content:
@@ -513,12 +522,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     post:
       tags: [Release artists]
-      summary: Add an artist to a release
+      summary: Add an artist to a release (admin only)
       operationId: addReleaseArtist
-      security: []
       requestBody:
         required: true
         content:
@@ -536,6 +543,10 @@ paths:
                   $ref: "#/components/schemas/ReleaseArtist"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: Release or artist not found
           content:
@@ -557,9 +568,8 @@ paths:
       - $ref: "#/components/parameters/ReleaseArtistID"
     put:
       tags: [Release artists]
-      summary: Update an artist association
+      summary: Update an artist association (admin only)
       operationId: updateReleaseArtist
-      security: []
       requestBody:
         required: true
         content:
@@ -577,6 +587,10 @@ paths:
                   $ref: "#/components/schemas/ReleaseArtist"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: Release, artist, or association not found
           content:
@@ -585,17 +599,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
     delete:
       tags: [Release artists]
-      summary: Remove an artist from a release
+      summary: Remove an artist from a release (admin only)
       operationId: removeReleaseArtist
-      security: []
       responses:
         "204":
           description: Artist association removed
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: Release, artist, or association not found
           content:
@@ -1089,6 +1105,248 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /api/v1/me/playlists:
+    get:
+      tags: [Playlists]
+      summary: List the current user's playlists
+      operationId: listMyPlaylists
+      responses:
+        "200":
+          description: Current user's playlists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Playlist"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [Playlists]
+      summary: Create a playlist
+      operationId: createPlaylist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistCreateRequest"
+      responses:
+        "201":
+          description: Playlist created (private by default)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/me/playlists/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [Playlists]
+      summary: Get one of the current user's playlists
+      operationId: getMyPlaylist
+      responses:
+        "200":
+          description: Playlist details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Playlists]
+      summary: Update a playlist
+      description: Update title and/or description. The description may be set to null.
+      operationId: updatePlaylist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistUpdateRequest"
+      responses:
+        "200":
+          description: Playlist updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Playlists]
+      summary: Delete a playlist
+      operationId: deletePlaylist
+      responses:
+        "204":
+          description: Playlist deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/me/playlists/{id}/releases:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [Playlists]
+      summary: List releases in a playlist
+      operationId: listPlaylistReleases
+      responses:
+        "200":
+          description: Playlist releases in their current order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlaylistReleaseItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [Playlists]
+      summary: Add a release to a playlist
+      operationId: addReleaseToPlaylist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistReleaseCreateRequest"
+      responses:
+        "201":
+          description: Release added to playlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistRelease"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist or release not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Release is already in the playlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/me/playlists/{id}/releases/order:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    patch:
+      tags: [Playlists]
+      summary: Reorder releases in a playlist
+      description: |
+        The release_ids array must contain every release currently in the playlist
+        exactly once. Duplicate, missing, or unknown IDs are rejected.
+      operationId: reorderPlaylistReleases
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistReorderRequest"
+      responses:
+        "200":
+          description: New playlist order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistReorderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/me/playlists/{id}/releases/{release_id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - $ref: "#/components/parameters/PlaylistReleaseID"
+    delete:
+      tags: [Playlists]
+      summary: Remove a release from a playlist
+      operationId: removeReleaseFromPlaylist
+      responses:
+        "204":
+          description: Release removed from playlist
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playlist or release association not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1109,7 +1367,6 @@ components:
         type: integer
         format: int64
         minimum: 1
-
     ArtistID:
       name: artistID
       in: path
@@ -1118,7 +1375,6 @@ components:
         type: integer
         format: int64
         minimum: 1
-
     ReleaseID:
       name: releaseID
       in: path
@@ -1127,7 +1383,6 @@ components:
         type: integer
         format: int64
         minimum: 1
-
     ReleaseArtistID:
       name: artist_id
       in: path
@@ -1136,6 +1391,31 @@ components:
         type: integer
         format: int64
         minimum: 1
+    PlaylistReleaseID:
+      name: release_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
 
   responses:
     BadRequest:
@@ -1144,14 +1424,18 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-
     Unauthorized:
       description: Authentication is required or the access token is invalid
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-
+    Forbidden:
+      description: The authenticated user does not have permission to perform this operation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     InternalServerError:
       description: Internal server error
       content:
@@ -1264,15 +1548,7 @@ components:
 
     Artist:
       type: object
-      required:
-        - id
-        - name
-        - normalized_name
-        - sort_name
-        - description
-        - image_url
-        - created_at
-        - updated_at
+      required: [id, name, normalized_name, sort_name, description, image_url, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -1294,16 +1570,25 @@ components:
           type: string
           format: date-time
 
+    PaginatedArtists:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artist"
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+        offset:
+          type: integer
+
     ReleaseType:
       type: string
-      enum:
-        - album
-        - ep
-        - single
-        - compilation
-        - mixtape
-        - live
-        - other
+      enum: [album, ep, single, compilation, mixtape, live, other]
 
     ReleaseCreateRequest:
       type: object
@@ -1351,15 +1636,7 @@ components:
 
     Release:
       type: object
-      required:
-        - id
-        - title
-        - release_type
-        - release_date
-        - description
-        - cover_url
-        - created_at
-        - updated_at
+      required: [id, title, release_type, release_date, description, cover_url, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -1382,6 +1659,26 @@ components:
           type: string
           format: date-time
 
+    ReleaseArtist:
+      type: object
+      required: [id, name, normalized_name, sort_name, role, position]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        normalized_name:
+          type: string
+        sort_name:
+          type: [string, "null"]
+        role:
+          type: string
+          enum: [primary, featured, producer]
+        position:
+          type: integer
+          format: int32
+
     ReleaseWithArtists:
       allOf:
         - $ref: "#/components/schemas/Release"
@@ -1392,6 +1689,55 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/ReleaseArtist"
+
+    PaginatedReleases:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseWithArtists"
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    ArtistDiscographyRelease:
+      type: object
+      required: [id, title, release_type, release_date, cover_url]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        release_type:
+          $ref: "#/components/schemas/ReleaseType"
+        release_date:
+          type: [string, "null"]
+          format: date
+        cover_url:
+          type: [string, "null"]
+
+    PaginatedArtistDiscography:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtistDiscographyRelease"
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+        offset:
+          type: integer
 
     ReleaseArtistCreateRequest:
       type: object
@@ -1423,26 +1769,6 @@ components:
           type: integer
           format: int32
           minimum: 0
-
-    ReleaseArtist:
-      type: object
-      required: [id, name, normalized_name, sort_name, role, position]
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-        normalized_name:
-          type: string
-        sort_name:
-          type: [string, "null"]
-        role:
-          type: string
-          enum: [primary, featured, producer]
-        position:
-          type: integer
-          format: int32
 
     RatingRequest:
       type: object
@@ -1593,3 +1919,123 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    PlaylistCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+
+    PlaylistUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: [string, "null"]
+          maxLength: 5000
+
+    Playlist:
+      type: object
+      required: [id, user_id, title, description, is_public, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        is_public:
+          type: boolean
+          description: New playlists are private by default.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PlaylistReleaseCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [release_id]
+      properties:
+        release_id:
+          type: integer
+          format: int64
+          minimum: 1
+
+    PlaylistRelease:
+      type: object
+      required: [playlist_id, release_id, position, added_at]
+      properties:
+        playlist_id:
+          type: integer
+          format: int64
+        release_id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+          format: int32
+        added_at:
+          type: string
+          format: date-time
+
+    PlaylistReleaseItem:
+      type: object
+      required: [id, title, release_type, release_date, position, added_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        release_type:
+          $ref: "#/components/schemas/ReleaseType"
+        release_date:
+          type: [string, "null"]
+          format: date
+        position:
+          type: integer
+          format: int32
+        added_at:
+          type: string
+          format: date-time
+
+    PlaylistReorderRequest:
+      type: object
+      additionalProperties: false
+      required: [release_ids]
+      properties:
+        release_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+
+    PlaylistReorderResponse:
+      type: object
+      required: [release_ids]
+      properties:
+        release_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
