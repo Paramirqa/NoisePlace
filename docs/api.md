@@ -687,7 +687,6 @@ GET /api/v1/releases?query=noise&limit=20&offset=0
 - `401 Unauthorized` — отсутствует или недействителен токен.
 - `403 Forbidden` — недостаточно прав.
 - `404 Not Found` — релиз, исполнитель или связь не найдены.
-- `409 Conflict` — конфликт ограничений уникальности.
 - `500 Internal Server Error` — ошибка обновления связи.
 
 ### DELETE `/api/v1/releases/{id}/artists/{artist_id}`
