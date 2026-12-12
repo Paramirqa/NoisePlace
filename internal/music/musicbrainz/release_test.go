@@ -147,7 +147,7 @@ func TestGetRelease(t *testing.T) {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 
-		if r.URL.Query().Get("inc") != "artists" {
+		if r.URL.Query().Get("inc") != "artists-credits" {
 			t.Errorf("unexpected inc parameter: %s", r.URL.Query().Get("inc"))
 		}
 
