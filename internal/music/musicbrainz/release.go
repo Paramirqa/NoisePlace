@@ -87,7 +87,7 @@ func (c *Client) GetRelease(
 
 	params := url.Values{}
 	params.Set("fmt", "json")
-	params.Set("inc", "artists-credits")
+	params.Set("inc", "artist-credits")
 
 	var response releaseResponse
 	path := "release/" + url.PathEscape(externalID)
