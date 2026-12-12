@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"music-platform/internal/config"
 	"music-platform/internal/music"
 )
 
@@ -23,33 +24,76 @@ const (
 )
 
 type Client struct {
-	httpClient *http.Client
-	baseURL    string
+	httpClient      *http.Client
+	baseURL         string
+	userAgent       string
+	requestInterval time.Duration
 
 	rateMu      sync.Mutex
 	nextRequest time.Time
 }
 
-// NewClient creates a MusicBrainz API client.
+// NewClient creates a MusicBrainz API client with default settings.
 func NewClient() *Client {
-	return newClient(
-		&http.Client{
-			Timeout: requestTimeout,
-		},
-		apiBaseURL,
+	return NewClientWithConfig(config.MusicBrainzConfig{})
+}
+
+// NewClientWithConfig creates a MusicBrainz API client using application configuration.
+func NewClientWithConfig(cfg config.MusicBrainzConfig) *Client {
+	baseURL := strings.TrimSpace(cfg.BaseURL)
+	if baseURL == "" {
+		baseURL = apiBaseURL
+	}
+
+	configuredUserAgent := strings.TrimSpace(cfg.UserAgent)
+	if configuredUserAgent == "" {
+		configuredUserAgent = userAgent
+	}
+
+	timeout := cfg.RequestTimeout
+	if timeout <= 0 {
+		timeout = requestTimeout
+	}
+
+	interval := cfg.RequestInterval
+	if interval <= 0 {
+		interval = requestInterval
+	}
+
+	return newClientWithSettings(
+		&http.Client{Timeout: timeout},
+		baseURL,
+		configuredUserAgent,
+		interval,
 	)
 }
 
-// newClient creates a client with a custom HTTP client and base URL.
+// newClient creates a client with default settings.
 // It is used by tests to avoid real network requests.
 func newClient(httpClient *http.Client, baseURL string) *Client {
+	return newClientWithSettings(
+		httpClient,
+		baseURL,
+		userAgent,
+		requestInterval,
+	)
+}
+
+func newClientWithSettings(
+	httpClient *http.Client,
+	baseURL string,
+	configuredUserAgent string,
+	interval time.Duration,
+) *Client {
 	return &Client{
-		httpClient: httpClient,
-		baseURL:    baseURL,
+		httpClient:      httpClient,
+		baseURL:         baseURL,
+		userAgent:       configuredUserAgent,
+		requestInterval: interval,
 	}
 }
 
-// waitForRateLimit ensures that requests are spaced at least one second apart.
+// waitForRateLimit ensures that requests are spaced at least the configured interval apart.
 func (c *Client) waitForRateLimit(ctx context.Context) error {
 	c.rateMu.Lock()
 
@@ -61,9 +105,9 @@ func (c *Client) waitForRateLimit(ctx context.Context) error {
 	}
 
 	if wait == 0 {
-		c.nextRequest = now.Add(requestInterval)
+		c.nextRequest = now.Add(c.requestInterval)
 	} else {
-		c.nextRequest = c.nextRequest.Add(requestInterval)
+		c.nextRequest = c.nextRequest.Add(c.requestInterval)
 	}
 
 	c.rateMu.Unlock()
@@ -113,7 +157,7 @@ func (c *Client) doJSON(
 		return fmt.Errorf("musicbrainz: create request: %w", err)
 	}
 
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.httpClient.Do(req)
