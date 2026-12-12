@@ -28,55 +28,48 @@ func mapArtistDetails(artist artistResponse) music.ArtistDetails {
 }
 
 func mapReleaseSearchResult(release releaseResponse) music.ReleaseSearchResult {
-	artistNames := make([]string, 0, len(release.ArtistCredit))
-
-	for _, credit := range release.ArtistCredit {
-		name := strings.TrimSpace(credit.Name)
-		if name == "" {
-			name = credit.Artist.Name
-		}
-
-		if name != "" {
-			artistNames = append(artistNames, name)
-		}
-	}
+	credits := mapArtistCredits(release.ArtistCredit)
 
 	return music.ReleaseSearchResult{
-		ExternalID:  release.ID,
-		Title:       release.Title,
-		Type:        mapReleaseType(release.ReleaseGroup.PrimaryType),
-		Date:        release.Date,
-		Country:     release.Country,
-		ArtistNames: artistNames,
+		ExternalID:    release.ID,
+		Title:         release.Title,
+		Type:          mapReleaseType(release.ReleaseGroup.PrimaryType),
+		Date:          release.Date,
+		Country:       release.Country,
+		ArtistCredits: credits,
 	}
 }
 
 func mapReleaseDetails(release releaseResponse) music.ReleaseDetails {
-	artists := make([]music.ReleaseArtist, 0, len(release.ArtistCredit))
+	return music.ReleaseDetails{
+		ExternalID:    release.ID,
+		Title:         release.Title,
+		Type:          mapReleaseType(release.ReleaseGroup.PrimaryType),
+		Date:          release.Date,
+		Country:       release.Country,
+		Barcode:       release.Barcode,
+		ArtistCredits: mapArtistCredits(release.ArtistCredit),
+	}
+}
 
-	for position, credit := range release.ArtistCredit {
+func mapArtistCredits(credits []artistCredit) []music.ReleaseArtistCredit {
+	result := make([]music.ReleaseArtistCredit, 0, len(credits))
+
+	for position, credit := range credits {
 		name := strings.TrimSpace(credit.Name)
 		if name == "" {
 			name = credit.Artist.Name
 		}
 
-		artists = append(artists, music.ReleaseArtist{
+		result = append(result, music.ReleaseArtistCredit{
 			ExternalID: credit.Artist.ID,
 			Name:       name,
-			Role:       "primary",
+			JoinPhrase: credit.JoinPhrase,
 			Position:   position,
 		})
 	}
 
-	return music.ReleaseDetails{
-		ExternalID: release.ID,
-		Title:      release.Title,
-		Type:       mapReleaseType(release.ReleaseGroup.PrimaryType),
-		Date:       release.Date,
-		Country:    release.Country,
-		Barcode:    release.Barcode,
-		Artists:    artists,
-	}
+	return result
 }
 
 func mapReleaseType(primaryType string) music.ReleaseType {

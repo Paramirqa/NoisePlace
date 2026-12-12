@@ -20,12 +20,12 @@ type ArtistSearchResult struct {
 
 // ReleaseSearchResult represents a release found in an external catalog.
 type ReleaseSearchResult struct {
-	ExternalID  string
-	Title       string
-	Type        ReleaseType
-	Date        string
-	Country     string
-	ArtistNames []string
+	ExternalID    string
+	Title         string
+	Type          ReleaseType
+	Date          string
+	Country       string
+	ArtistCredits []ReleaseArtistCredit
 }
 
 // ArtistDetails represents detailed artist information.
@@ -41,19 +41,19 @@ type ArtistDetails struct {
 
 // ReleaseDetails represents detailed release information.
 type ReleaseDetails struct {
-	ExternalID string
-	Title      string
-	Type       ReleaseType
-	Date       string
-	Country    string
-	Barcode    string
-	Artists    []ReleaseArtist
+	ExternalID    string
+	Title         string
+	Type          ReleaseType
+	Date          string
+	Country       string
+	Barcode       string
+	ArtistCredits []ReleaseArtistCredit
 }
 
-// ReleaseArtist represents an artist associated with a release.
-type ReleaseArtist struct {
+// ReleaseArtistCredit represents an artist credit associated with a release.
+type ReleaseArtistCredit struct {
 	ExternalID string
 	Name       string
-	Role       string
+	JoinPhrase string
 	Position   int
 }

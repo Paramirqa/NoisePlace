@@ -30,8 +30,9 @@ type releaseGroup struct {
 }
 
 type artistCredit struct {
-	Name   string        `json:"name"`
-	Artist releaseArtist `json:"artist"`
+	Name       string        `json:"name"`
+	JoinPhrase string        `json:"joinphrase"`
+	Artist     releaseArtist `json:"artist"`
 }
 
 type releaseArtist struct {

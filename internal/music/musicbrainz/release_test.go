@@ -37,7 +37,8 @@ func TestSearchReleases(t *testing.T) {
 					},
 					ArtistCredit: []artistCredit{
 						{
-							Name: "Radiohead",
+							Name:       "Radiohead",
+							JoinPhrase: "",
 							Artist: releaseArtist{
 								ID:   "artist-1",
 								Name: "Radiohead",
@@ -76,8 +77,16 @@ func TestSearchReleases(t *testing.T) {
 		t.Errorf("unexpected release type: %s", results[0].Type)
 	}
 
-	if !reflect.DeepEqual(results[0].ArtistNames, []string{"Radiohead"}) {
-		t.Errorf("unexpected artists: %#v", results[0].ArtistNames)
+	if len(results[0].ArtistCredits) != 1 {
+		t.Fatalf("expected 1 artist credit, got %d", len(results[0].ArtistCredits))
+	}
+
+	if results[0].ArtistCredits[0].Name != "Radiohead" {
+		t.Errorf("unexpected artist credit name: %s", results[0].ArtistCredits[0].Name)
+	}
+
+	if results[0].ArtistCredits[0].ExternalID != "artist-1" {
+		t.Errorf("unexpected artist external ID: %s", results[0].ArtistCredits[0].ExternalID)
 	}
 }
 
@@ -162,7 +171,8 @@ func TestGetRelease(t *testing.T) {
 			},
 			ArtistCredit: []artistCredit{
 				{
-					Name: "Radiohead",
+					Name:       "Radiohead",
+					JoinPhrase: "",
 					Artist: releaseArtist{
 						ID:   "artist-1",
 						Name: "Radiohead",
@@ -192,16 +202,22 @@ func TestGetRelease(t *testing.T) {
 		t.Errorf("unexpected barcode: %s", result.Barcode)
 	}
 
-	if len(result.Artists) != 1 {
-		t.Fatalf("expected 1 artist, got %d", len(result.Artists))
+	if len(result.ArtistCredits) != 1 {
+		t.Fatalf("expected 1 artist credit, got %d", len(result.ArtistCredits))
 	}
 
-	if result.Artists[0].ExternalID != "artist-1" {
-		t.Errorf("unexpected artist ID: %s", result.Artists[0].ExternalID)
+	credit := result.ArtistCredits[0]
+
+	if credit.ExternalID != "artist-1" {
+		t.Errorf("unexpected artist ID: %s", credit.ExternalID)
 	}
 
-	if result.Artists[0].Position != 0 {
-		t.Errorf("unexpected artist position: %d", result.Artists[0].Position)
+	if credit.Name != "Radiohead" {
+		t.Errorf("unexpected artist name: %s", credit.Name)
+	}
+
+	if credit.Position != 0 {
+		t.Errorf("unexpected artist position: %d", credit.Position)
 	}
 }
 
@@ -236,11 +252,12 @@ func TestMapReleaseType(t *testing.T) {
 	}
 }
 
-func TestMapReleaseDetails_PreservesArtistCreditNames(t *testing.T) {
+func TestMapReleaseDetails_PreservesArtistCredits(t *testing.T) {
 	release := releaseResponse{
 		ArtistCredit: []artistCredit{
 			{
-				Name: "Artist A",
+				Name:       "Artist A",
+				JoinPhrase: " feat. ",
 				Artist: releaseArtist{
 					ID:   "artist-a",
 					Name: "Artist A",
@@ -258,19 +275,110 @@ func TestMapReleaseDetails_PreservesArtistCreditNames(t *testing.T) {
 
 	result := mapReleaseDetails(release)
 
-	if len(result.Artists) != 2 {
-		t.Fatalf("expected 2 artists, got %d", len(result.Artists))
+	if len(result.ArtistCredits) != 2 {
+		t.Fatalf("expected 2 artist credits, got %d", len(result.ArtistCredits))
 	}
 
-	if result.Artists[1].Name != "Guest Name" {
-		t.Errorf("expected credit name Guest Name, got %s", result.Artists[1].Name)
+	first := result.ArtistCredits[0]
+
+	if first.ExternalID != "artist-a" {
+		t.Errorf("expected artist-a, got %s", first.ExternalID)
 	}
 
-	if result.Artists[1].Role != "primary" {
-		t.Errorf("expected primary role, got %s", result.Artists[1].Role)
+	if first.Name != "Artist A" {
+		t.Errorf("expected Artist A, got %s", first.Name)
 	}
 
-	if result.Artists[1].Position != 1 {
-		t.Errorf("expected position 1, got %d", result.Artists[1].Position)
+	if first.JoinPhrase != " feat. " {
+		t.Errorf("expected join phrase %q, got %q", " feat. ", first.JoinPhrase)
+	}
+
+	if first.Position != 0 {
+		t.Errorf("expected position 0, got %d", first.Position)
+	}
+
+	second := result.ArtistCredits[1]
+
+	if second.ExternalID != "artist-b" {
+		t.Errorf("expected artist-b, got %s", second.ExternalID)
+	}
+
+	if second.Name != "Guest Name" {
+		t.Errorf("expected credit name Guest Name, got %s", second.Name)
+	}
+
+	if second.Position != 1 {
+		t.Errorf("expected position 1, got %d", second.Position)
+	}
+}
+
+func TestMapArtistCredits_FallsBackToArtistName(t *testing.T) {
+	credits := mapArtistCredits([]artistCredit{
+		{
+			Artist: releaseArtist{
+				ID:   "artist-1",
+				Name: "Official Artist Name",
+			},
+		},
+	})
+
+	if len(credits) != 1 {
+		t.Fatalf("expected 1 artist credit, got %d", len(credits))
+	}
+
+	if credits[0].Name != "Official Artist Name" {
+		t.Errorf("unexpected artist name: %s", credits[0].Name)
+	}
+
+	if credits[0].ExternalID != "artist-1" {
+		t.Errorf("unexpected artist external ID: %s", credits[0].ExternalID)
+	}
+}
+
+func TestMapReleaseSearchResult_PreservesArtistCredits(t *testing.T) {
+	release := releaseResponse{
+		ArtistCredit: []artistCredit{
+			{
+				Name:       "Artist A",
+				JoinPhrase: " & ",
+				Artist: releaseArtist{
+					ID:   "artist-a",
+					Name: "Artist A",
+				},
+			},
+			{
+				Name: "Artist B",
+				Artist: releaseArtist{
+					ID:   "artist-b",
+					Name: "Artist B",
+				},
+			},
+		},
+	}
+
+	result := mapReleaseSearchResult(release)
+
+	if len(result.ArtistCredits) != 2 {
+		t.Fatalf("expected 2 artist credits, got %d", len(result.ArtistCredits))
+	}
+
+	if result.ArtistCredits[0].JoinPhrase != " & " {
+		t.Errorf("unexpected first join phrase: %q", result.ArtistCredits[0].JoinPhrase)
+	}
+
+	if result.ArtistCredits[1].Name != "Artist B" {
+		t.Errorf("unexpected second artist name: %s", result.ArtistCredits[1].Name)
+	}
+
+	if result.ArtistCredits[1].Position != 1 {
+		t.Errorf("expected second artist position 1, got %d", result.ArtistCredits[1].Position)
+	}
+}
+
+func TestMapArtistCredits_Empty(t *testing.T) {
+	credits := mapArtistCredits(nil)
+
+	if !reflect.DeepEqual(credits, []music.ReleaseArtistCredit{}) {
+		t.Errorf("expected empty artist credits, got %#v", credits)
 	}
 }
