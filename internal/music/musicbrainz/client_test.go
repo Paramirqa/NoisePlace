@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"music-platform/internal/music"
 )
@@ -139,6 +140,45 @@ func TestDoJSON_ReturnsContextError(t *testing.T) {
 
 	var result map[string]any
 	err := client.doJSON(ctx, "test", nil, &result)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestDoJSON_RejectsOversizedResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"data":"`))
+		_, _ = w.Write(make([]byte, maxResponseSize))
+		_, _ = w.Write([]byte(`"}`))
+	}))
+	defer server.Close()
+
+	client := newClient(server.Client(), server.URL)
+
+	var result map[string]any
+	err := client.doJSON(
+		context.Background(),
+		"test",
+		nil,
+		&result,
+	)
+
+	if err == nil {
+		t.Fatal("expected oversized response error")
+	}
+}
+
+func TestWaitForRateLimit_CanBeCanceled(t *testing.T) {
+	client := newClient(http.DefaultClient, "http://localhost")
+
+	client.nextRequest = time.Now().Add(time.Hour)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := client.waitForRateLimit(ctx)
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)

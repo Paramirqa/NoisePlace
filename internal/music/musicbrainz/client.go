@@ -143,11 +143,21 @@ func (c *Client) doJSON(
 		}
 	}
 
-	decoder := json.NewDecoder(
-		io.LimitReader(resp.Body, maxResponseSize),
+	body, err := io.ReadAll(
+		io.LimitReader(resp.Body, maxResponseSize+1),
 	)
+	if err != nil {
+		return fmt.Errorf("musicbrainz: read response: %w", err)
+	}
 
-	if err := decoder.Decode(result); err != nil {
+	if len(body) > maxResponseSize {
+		return fmt.Errorf(
+			"musicbrainz: response exceeds maximum size of %d bytes",
+			maxResponseSize,
+		)
+	}
+
+	if err := json.Unmarshal(body, result); err != nil {
 		return fmt.Errorf("musicbrainz: decode response: %w", err)
 	}
 
