@@ -1,7 +1,5 @@
 package music
 
-import "time"
-
 // ReleaseType represents a release type in NoisePlace.
 type ReleaseType string
 
@@ -37,8 +35,8 @@ type ArtistDetails struct {
 	SortName       string
 	Country        string
 	Disambiguation string
-	BeginDate      *time.Time
-	EndDate        *time.Time
+	BeginDate      string
+	EndDate        string
 }
 
 // ReleaseDetails represents detailed release information.
