@@ -1,0 +1,276 @@
+package musicbrainz
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+
+	"music-platform/internal/music"
+)
+
+func TestSearchReleases(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/release/" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+
+		if r.URL.Query().Get("query") != "Radiohead" {
+			t.Errorf("unexpected query: %s", r.URL.Query().Get("query"))
+		}
+
+		if r.URL.Query().Get("limit") != "25" {
+			t.Errorf("unexpected limit: %s", r.URL.Query().Get("limit"))
+		}
+
+		_ = json.NewEncoder(w).Encode(releaseSearchResponse{
+			Releases: []releaseResponse{
+				{
+					ID:      "album-1",
+					Title:   "OK Computer",
+					Date:    "1997-06-16",
+					Country: "GB",
+					ReleaseGroup: releaseGroup{
+						PrimaryType: "Album",
+					},
+					ArtistCredit: []artistCredit{
+						{
+							Name: "Radiohead",
+							Artist: releaseArtist{
+								ID:   "artist-1",
+								Name: "Radiohead",
+							},
+						},
+					},
+				},
+				{
+					ID:    "single-1",
+					Title: "Creep",
+					ReleaseGroup: releaseGroup{
+						PrimaryType: "Single",
+					},
+				},
+			},
+		})
+	}))
+	defer server.Close()
+
+	client := newClient(server.Client(), server.URL)
+
+	results, err := client.SearchReleases(context.Background(), "Radiohead", nil)
+	if err != nil {
+		t.Fatalf("SearchReleases returned error: %v", err)
+	}
+
+	if len(results) != 2 {
+		t.Fatalf("expected 2 releases, got %d", len(results))
+	}
+
+	if results[0].ExternalID != "album-1" {
+		t.Errorf("unexpected external ID: %s", results[0].ExternalID)
+	}
+
+	if results[0].Type != music.ReleaseTypeAlbum {
+		t.Errorf("unexpected release type: %s", results[0].Type)
+	}
+
+	if !reflect.DeepEqual(results[0].ArtistNames, []string{"Radiohead"}) {
+		t.Errorf("unexpected artists: %#v", results[0].ArtistNames)
+	}
+}
+
+func TestSearchReleases_FiltersByType(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(releaseSearchResponse{
+			Releases: []releaseResponse{
+				{
+					ID: "album-1",
+					ReleaseGroup: releaseGroup{
+						PrimaryType: "Album",
+					},
+				},
+				{
+					ID: "single-1",
+					ReleaseGroup: releaseGroup{
+						PrimaryType: "Single",
+					},
+				},
+				{
+					ID: "ep-1",
+					ReleaseGroup: releaseGroup{
+						PrimaryType: "EP",
+					},
+				},
+			},
+		})
+	}))
+	defer server.Close()
+
+	client := newClient(server.Client(), server.URL)
+
+	results, err := client.SearchReleases(
+		context.Background(),
+		"Radiohead",
+		[]music.ReleaseType{music.ReleaseTypeAlbum, music.ReleaseTypeEP},
+	)
+	if err != nil {
+		t.Fatalf("SearchReleases returned error: %v", err)
+	}
+
+	if len(results) != 2 {
+		t.Fatalf("expected 2 releases, got %d", len(results))
+	}
+
+	if results[0].Type != music.ReleaseTypeAlbum {
+		t.Errorf("expected album, got %s", results[0].Type)
+	}
+
+	if results[1].Type != music.ReleaseTypeEP {
+		t.Errorf("expected EP, got %s", results[1].Type)
+	}
+}
+
+func TestSearchReleases_RejectsEmptyQuery(t *testing.T) {
+	client := newClient(http.DefaultClient, "http://localhost")
+
+	_, err := client.SearchReleases(context.Background(), "  ", nil)
+	if err != music.ErrInvalidRequest {
+		t.Errorf("expected ErrInvalidRequest, got %v", err)
+	}
+}
+
+func TestGetRelease(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/release/release-1" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+
+		if r.URL.Query().Get("inc") != "artists" {
+			t.Errorf("unexpected inc parameter: %s", r.URL.Query().Get("inc"))
+		}
+
+		_ = json.NewEncoder(w).Encode(releaseResponse{
+			ID:      "release-1",
+			Title:   "OK Computer",
+			Date:    "1997-06-16",
+			Country: "GB",
+			Barcode: "123456789",
+			ReleaseGroup: releaseGroup{
+				PrimaryType: "Album",
+			},
+			ArtistCredit: []artistCredit{
+				{
+					Name: "Radiohead",
+					Artist: releaseArtist{
+						ID:   "artist-1",
+						Name: "Radiohead",
+					},
+				},
+			},
+		})
+	}))
+	defer server.Close()
+
+	client := newClient(server.Client(), server.URL)
+
+	result, err := client.GetRelease(context.Background(), "release-1")
+	if err != nil {
+		t.Fatalf("GetRelease returned error: %v", err)
+	}
+
+	if result.ExternalID != "release-1" {
+		t.Errorf("unexpected external ID: %s", result.ExternalID)
+	}
+
+	if result.Type != music.ReleaseTypeAlbum {
+		t.Errorf("unexpected release type: %s", result.Type)
+	}
+
+	if result.Barcode != "123456789" {
+		t.Errorf("unexpected barcode: %s", result.Barcode)
+	}
+
+	if len(result.Artists) != 1 {
+		t.Fatalf("expected 1 artist, got %d", len(result.Artists))
+	}
+
+	if result.Artists[0].ExternalID != "artist-1" {
+		t.Errorf("unexpected artist ID: %s", result.Artists[0].ExternalID)
+	}
+
+	if result.Artists[0].Position != 0 {
+		t.Errorf("unexpected artist position: %d", result.Artists[0].Position)
+	}
+}
+
+func TestGetRelease_RejectsEmptyID(t *testing.T) {
+	client := newClient(http.DefaultClient, "http://localhost")
+
+	_, err := client.GetRelease(context.Background(), " ")
+	if err != music.ErrInvalidRequest {
+		t.Errorf("expected ErrInvalidRequest, got %v", err)
+	}
+}
+
+func TestMapReleaseType(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected music.ReleaseType
+	}{
+		{"album", "Album", music.ReleaseTypeAlbum},
+		{"single", "Single", music.ReleaseTypeSingle},
+		{"ep", "EP", music.ReleaseTypeEP},
+		{"unknown", "Broadcast", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := mapReleaseType(tt.input)
+			if got != tt.expected {
+				t.Errorf("expected %q, got %q", tt.expected, got)
+			}
+		})
+	}
+}
+
+func TestMapReleaseDetails_PreservesArtistCreditNames(t *testing.T) {
+	release := releaseResponse{
+		ArtistCredit: []artistCredit{
+			{
+				Name: "Artist A",
+				Artist: releaseArtist{
+					ID:   "artist-a",
+					Name: "Artist A",
+				},
+			},
+			{
+				Name: "Guest Name",
+				Artist: releaseArtist{
+					ID:   "artist-b",
+					Name: "Artist B",
+				},
+			},
+		},
+	}
+
+	result := mapReleaseDetails(release)
+
+	if len(result.Artists) != 2 {
+		t.Fatalf("expected 2 artists, got %d", len(result.Artists))
+	}
+
+	if result.Artists[1].Name != "Guest Name" {
+		t.Errorf("expected credit name Guest Name, got %s", result.Artists[1].Name)
+	}
+
+	if result.Artists[1].Role != "primary" {
+		t.Errorf("expected primary role, got %s", result.Artists[1].Role)
+	}
+
+	if result.Artists[1].Position != 1 {
+		t.Errorf("expected position 1, got %d", result.Artists[1].Position)
+	}
+}
