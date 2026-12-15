@@ -27,6 +27,12 @@ func (h *Handler) registerArtistRoutes(r chi.Router) {
 	r.Get("/api/v1/artists", h.searchArtists)
 	r.Get("/api/v1/artists/{id}/releases", h.listArtistReleases)
 	r.With(h.adminMiddleware).Put("/api/v1/artists/{id}", h.updateArtist)
+	if h.artistImporter != nil {
+		r.With(h.adminMiddleware).Post(
+			"/api/v1/artists/import/musicbrainz",
+			h.importArtistFromMusicBrainz,
+		)
+	}
 }
 
 func (h *Handler) createArtist(w http.ResponseWriter, r *http.Request) {
