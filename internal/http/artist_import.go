@@ -5,10 +5,15 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"music-platform/internal/music"
 	"music-platform/internal/music/importer"
+)
+
+var musicBrainzIDPattern = regexp.MustCompile(
+	`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
 )
 
 func (h *Handler) importArtistFromMusicBrainz(
@@ -46,7 +51,12 @@ func (h *Handler) importArtistFromMusicBrainz(
 		})
 		return
 	}
-
+	if !musicBrainzIDPattern.MatchString(externalID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "musicbrainz_id must be a valid UUID",
+		})
+		return
+	}
 	artist, created, err := h.artistImporter.ImportArtist(
 		r.Context(),
 		externalID,

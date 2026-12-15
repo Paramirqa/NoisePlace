@@ -3,8 +3,8 @@ package integration
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -65,9 +65,9 @@ func TestArtistImportHTTPIntegration(t *testing.T) {
 	}
 	t.Cleanup(db.Close)
 
-	successID := "http-test-success-" + uniqueArtistImportID(t)
-	notFoundID := "http-test-not-found-" + uniqueArtistImportID(t)
-	unavailableID := "http-test-unavailable-" + uniqueArtistImportID(t)
+	successID := uniqueArtistImportID(t)
+	notFoundID := uniqueArtistImportID(t)
+	unavailableID := uniqueArtistImportID(t)
 
 	provider := &artistImportHTTPProvider{
 		results: map[string]artistImportHTTPResult{
@@ -290,6 +290,16 @@ func TestArtistImportHTTPIntegration(t *testing.T) {
 		)
 		assertCatalogStatus(t, response, http.StatusBadRequest)
 	})
+	t.Run("invalid_musicbrainz_id_returns_bad_request", func(t *testing.T) {
+		beforeCalls := provider.calls["not-a-uuid"]
+
+		response := adminRequest("not-a-uuid")
+		assertCatalogStatus(t, response, http.StatusBadRequest)
+
+		if provider.calls["not-a-uuid"] != beforeCalls {
+			t.Error("provider must not be called for an invalid UUID")
+		}
+	})
 }
 
 func uniqueArtistImportID(t *testing.T) string {
@@ -300,5 +310,16 @@ func uniqueArtistImportID(t *testing.T) string {
 		t.Fatalf("generate unique external ID: %v", err)
 	}
 
-	return hex.EncodeToString(value)
+	// Set UUID version 4 and RFC 4122 variant bits.
+	value[6] = (value[6] & 0x0f) | 0x40
+	value[8] = (value[8] & 0x3f) | 0x80
+
+	return fmt.Sprintf(
+		"%x-%x-%x-%x-%x",
+		value[0:4],
+		value[4:6],
+		value[6:8],
+		value[8:10],
+		value[10:16],
+	)
 }
