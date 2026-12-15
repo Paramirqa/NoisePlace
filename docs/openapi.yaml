@@ -221,6 +221,65 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+
+  /api/v1/artists/import/musicbrainz:
+    post:
+      tags: [Artists]
+      summary: Import an artist from MusicBrainz (admin only)
+      description: |
+        Imports an artist using its MusicBrainz ID.
+        If the artist has already been imported, returns the existing
+        artist without overwriting its data.
+      operationId: importArtistFromMusicBrainz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MusicBrainzArtistImportRequest"
+            example:
+              musicbrainz_id: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
+      responses:
+        "201":
+          description: Artist successfully imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Artist"
+        "200":
+          description: Artist was already imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Artist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Artist not found in MusicBrainz
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "502":
+          description: MusicBrainz returned invalid artist data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: MusicBrainz is temporarily unavailable or rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+
   /api/v1/artists/{id}:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -1526,6 +1585,17 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    MusicBrainzArtistImportRequest:
+      type: object
+      additionalProperties: false
+      required: [musicbrainz_id]
+      properties:
+        musicbrainz_id:
+          type: string
+          format: uuid
+          description: MusicBrainz artist identifier
+          example: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
 
     ArtistRequest:
       type: object

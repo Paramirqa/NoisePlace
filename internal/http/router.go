@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	sqldb "music-platform/internal/database/sqlc"
+	"music-platform/internal/music/importer"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
@@ -11,16 +12,32 @@ import (
 )
 
 type Handler struct {
-	db        *pgxpool.Pool
-	queries   *sqldb.Queries
-	jwtSecret string
+	db             *pgxpool.Pool
+	queries        *sqldb.Queries
+	jwtSecret      string
+	artistImporter *importer.Service
 }
 
 func NewRouter(db *pgxpool.Pool, jwtSecret string) http.Handler {
+	return NewRouterWithArtistProvider(db, jwtSecret, nil)
+}
+
+func NewRouterWithArtistProvider(
+	db *pgxpool.Pool,
+	jwtSecret string,
+	provider importer.Provider,
+) http.Handler {
 	h := &Handler{
 		db:        db,
 		queries:   sqldb.New(db),
 		jwtSecret: jwtSecret,
+	}
+
+	if provider != nil {
+		h.artistImporter = importer.New(
+			provider,
+			importer.NewPostgresRepository(db),
+		)
 	}
 
 	r := chi.NewRouter()

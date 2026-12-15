@@ -13,6 +13,7 @@ import (
 	"music-platform/internal/config"
 	"music-platform/internal/database"
 	apphttp "music-platform/internal/http"
+	"music-platform/internal/music/musicbrainz"
 )
 
 func main() {
@@ -31,8 +32,12 @@ func main() {
 	defer db.Close()
 
 	server := &http.Server{
-		Addr:    cfg.HTTPAddr,
-		Handler: apphttp.NewRouter(db, cfg.JWTSecret), ReadHeaderTimeout: 5 * time.Second,
+		Addr: cfg.HTTPAddr,
+		Handler: apphttp.NewRouterWithArtistProvider(
+			db,
+			cfg.JWTSecret,
+			musicbrainz.NewClientWithConfig(cfg.MusicBrainz),
+		), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
