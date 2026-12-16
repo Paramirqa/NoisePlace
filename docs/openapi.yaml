@@ -279,6 +279,69 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /api/v1/releases/import/musicbrainz:
+    post:
+      tags: [Releases]
+      summary: Import a release from MusicBrainz (admin only)
+      description: |
+        Imports an album, single, or EP using its MusicBrainz ID.
+        All artists in the MusicBrainz artist credits must already exist
+        in NoisePlace. Missing artists are not imported automatically.
+        The release and its artist associations are created atomically.
+      operationId: importReleaseFromMusicBrainz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MusicBrainzReleaseImportRequest"
+            example:
+              musicbrainz_id: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
+      responses:
+        "201":
+          description: Release successfully imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseWithArtists"
+        "200":
+          description: Release was already imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseWithArtists"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Release not found in MusicBrainz
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: One or more credited artists have not been imported into NoisePlace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "502":
+          description: MusicBrainz returned invalid release data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: MusicBrainz is temporarily unavailable or rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /api/v1/artists/{id}:
     parameters:
@@ -1595,6 +1658,17 @@ components:
           type: string
           format: uuid
           description: MusicBrainz artist identifier
+          example: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
+
+    MusicBrainzReleaseImportRequest:
+      type: object
+      additionalProperties: false
+      required: [musicbrainz_id]
+      properties:
+        musicbrainz_id:
+          type: string
+          format: uuid
+          description: MusicBrainz release identifier
           example: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
 
     ArtistRequest:
