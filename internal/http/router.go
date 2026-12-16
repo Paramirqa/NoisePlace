@@ -12,14 +12,15 @@ import (
 )
 
 type Handler struct {
-	db             *pgxpool.Pool
-	queries        *sqldb.Queries
-	jwtSecret      string
-	artistImporter *importer.Service
+	db              *pgxpool.Pool
+	queries         *sqldb.Queries
+	jwtSecret       string
+	artistImporter  *importer.Service
+	releaseImporter *importer.ReleaseImportService
 }
 
 func NewRouter(db *pgxpool.Pool, jwtSecret string) http.Handler {
-	return NewRouterWithArtistProvider(db, jwtSecret, nil)
+	return NewRouterWithProviders(db, jwtSecret, nil, nil)
 }
 
 func NewRouterWithArtistProvider(
@@ -27,16 +28,31 @@ func NewRouterWithArtistProvider(
 	jwtSecret string,
 	provider importer.Provider,
 ) http.Handler {
+	return NewRouterWithProviders(db, jwtSecret, provider, nil)
+}
+
+func NewRouterWithProviders(
+	db *pgxpool.Pool,
+	jwtSecret string,
+	artistProvider importer.Provider,
+	releaseProvider importer.ReleaseImportProvider,
+) http.Handler {
 	h := &Handler{
 		db:        db,
 		queries:   sqldb.New(db),
 		jwtSecret: jwtSecret,
 	}
 
-	if provider != nil {
-		h.artistImporter = importer.New(
-			provider,
-			importer.NewPostgresRepository(db),
+	repository := importer.NewPostgresRepository(db)
+
+	if artistProvider != nil {
+		h.artistImporter = importer.New(artistProvider, repository)
+	}
+
+	if releaseProvider != nil {
+		h.releaseImporter = importer.NewReleaseImporter(
+			releaseProvider,
+			repository,
 		)
 	}
 
@@ -63,31 +79,15 @@ func NewRouterWithArtistProvider(
 		MaxAge: 300,
 	}))
 
-	// Health endpoints
 	h.registerHealthRoutes(r)
-
-	// Authentication endpoints
 	h.registerAuthRoutes(r)
-
-	// User endpoints
 	h.registerUserRoutes(r)
-
-	// Library endpoints
 	h.registerLibraryRoutes(r)
-
-	// Artist endpoints
 	h.registerArtistRoutes(r)
-
-	// Release endpoints
 	h.registerReleaseRoutes(r)
-
-	// Rating endpoints
+	h.registerReleaseImportRoutes(r)
 	h.registerRatingRoutes(r)
-
-	// Notes endpoints
 	h.registerNotesRoutes(r)
-
-	// Playlist endpoints
 	h.registerPlaylistRoutes(r)
 
 	return r
