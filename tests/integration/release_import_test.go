@@ -376,8 +376,7 @@ func TestReleaseImportIntegration(t *testing.T) {
 
 	t.Run("provider_error_does_not_create_release", func(t *testing.T) {
 		externalID := "provider-error-" + suffix
-		providerErr := errors.New("MusicBrainz unavailable")
-
+		providerErr := fmt.Errorf("%w: HTTP 503", music.ErrUnavailable)
 		provider := &releaseImportTestProvider{
 			err: providerErr,
 		}
@@ -385,8 +384,12 @@ func TestReleaseImportIntegration(t *testing.T) {
 		service := importer.NewReleaseImporter(provider, repository)
 
 		_, _, err := service.ImportRelease(ctx, externalID)
+		if !errors.Is(err, music.ErrUnavailable) {
+			t.Fatalf("expected music.ErrUnavailable, got %v", err)
+		}
+
 		if !errors.Is(err, providerErr) {
-			t.Fatalf("error = %v, want provider error", err)
+			t.Fatalf("expected original provider error, got %v", err)
 		}
 
 		if provider.calls != 1 {

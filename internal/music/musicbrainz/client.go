@@ -3,8 +3,11 @@ package musicbrainz
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"strings"
@@ -21,6 +24,10 @@ const (
 	requestInterval = time.Second
 	requestTimeout  = 10 * time.Second
 	maxResponseSize = 4 << 20 // 4 MiB
+
+	defaultMaxAttempts = 3
+	defaultRetryDelay  = 250 * time.Millisecond
+	maxRetryDelay      = 2 * time.Second
 )
 
 type Client struct {
@@ -29,8 +36,12 @@ type Client struct {
 	userAgent       string
 	requestInterval time.Duration
 
-	rateMu      sync.Mutex
-	nextRequest time.Time
+	maxAttempts    int
+	retryBaseDelay time.Duration
+
+	rateMu        sync.Mutex
+	nextRequest   time.Time
+	cooldownUntil time.Time
 }
 
 // NewClient creates a MusicBrainz API client with default settings.
@@ -90,53 +101,101 @@ func newClientWithSettings(
 		baseURL:         baseURL,
 		userAgent:       configuredUserAgent,
 		requestInterval: interval,
+		maxAttempts:     defaultMaxAttempts,
+		retryBaseDelay:  defaultRetryDelay,
 	}
 }
 
 // waitForRateLimit ensures that requests are spaced at least the configured interval apart.
+// It also observes a shared cooldown established by a provider response.
 func (c *Client) waitForRateLimit(ctx context.Context) error {
-	c.rateMu.Lock()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 
-	now := time.Now()
-	wait := time.Until(c.nextRequest)
+		c.rateMu.Lock()
 
-	if wait < 0 {
-		wait = 0
-	}
+		now := time.Now()
+		scheduled := now
 
-	if wait == 0 {
-		c.nextRequest = now.Add(c.requestInterval)
-	} else {
-		c.nextRequest = c.nextRequest.Add(c.requestInterval)
-	}
+		if c.nextRequest.After(scheduled) {
+			scheduled = c.nextRequest
+		}
 
-	c.rateMu.Unlock()
+		if c.cooldownUntil.After(scheduled) {
+			scheduled = c.cooldownUntil
+		}
 
-	if wait == 0 {
-		return nil
-	}
+		c.nextRequest = scheduled.Add(c.requestInterval)
 
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
+		c.rateMu.Unlock()
 
-	select {
-	case <-ctx.Done():
+		wait := time.Until(scheduled)
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+
+		c.rateMu.Lock()
+		cooldownUntil := c.cooldownUntil
+		c.rateMu.Unlock()
+
+		// A global cooldown may have been received while this
+		// request was waiting for its previously reserved slot.
+		if time.Now().Before(cooldownUntil) {
+			continue
+		}
+
 		return ctx.Err()
-	case <-timer.C:
-		return nil
 	}
 }
 
-// doJSON performs a GET request and decodes the JSON response.
+// extendCooldown postpones all requests made by this client.
+// Pending reservations are re-evaluated by waitForRateLimit.
+func (c *Client) extendCooldown(delay time.Duration) {
+	if delay <= 0 {
+		return
+	}
+
+	until := time.Now().Add(delay)
+
+	c.rateMu.Lock()
+	defer c.rateMu.Unlock()
+
+	if until.After(c.cooldownUntil) {
+		c.cooldownUntil = until
+	}
+
+	// Do not move already reserved request slots backwards.
+	if until.After(c.nextRequest) {
+		c.nextRequest = until
+	}
+}
+
+func (c *Client) requestTimeout() time.Duration {
+	if c.httpClient != nil && c.httpClient.Timeout > 0 {
+		return c.httpClient.Timeout
+	}
+
+	return requestTimeout
+}
+
+// doJSON performs a GET request, retries temporary failures and decodes the JSON response.
 func (c *Client) doJSON(
 	ctx context.Context,
 	path string,
 	query url.Values,
 	result any,
 ) error {
-	if err := c.waitForRateLimit(ctx); err != nil {
-		return fmt.Errorf("musicbrainz: wait for rate limit: %w", err)
-	}
+	requestCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
+	defer cancel()
 
 	endpoint, err := url.Parse(
 		strings.TrimRight(c.baseURL, "/") + "/" + strings.TrimLeft(path, "/"),
@@ -147,63 +206,278 @@ func (c *Client) doJSON(
 
 	endpoint.RawQuery = query.Encode()
 
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		endpoint.String(),
-		nil,
-	)
-	if err != nil {
-		return fmt.Errorf("musicbrainz: create request: %w", err)
+	maxAttempts := c.maxAttempts
+	if maxAttempts <= 0 {
+		maxAttempts = defaultMaxAttempts
 	}
 
-	req.Header.Set("User-Agent", c.userAgent)
-	req.Header.Set("Accept", "application/json")
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if err := c.waitForRateLimit(requestCtx); err != nil {
+			return c.requestContextError(ctx, err)
+		}
 
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("musicbrainz: execute request: %w", err)
-	}
-	defer resp.Body.Close()
+		req, err := http.NewRequestWithContext(
+			requestCtx,
+			http.MethodGet,
+			endpoint.String(),
+			nil,
+		)
+		if err != nil {
+			return fmt.Errorf("musicbrainz: create request: %w", err)
+		}
 
-	if resp.StatusCode < http.StatusOK ||
-		resp.StatusCode >= http.StatusMultipleChoices {
-		switch resp.StatusCode {
-		case http.StatusNotFound:
-			return fmt.Errorf("%w: HTTP %d", music.ErrNotFound, resp.StatusCode)
+		req.Header.Set("User-Agent", c.userAgent)
+		req.Header.Set("Accept", "application/json")
 
-		case http.StatusBadRequest, http.StatusUnprocessableEntity:
-			return fmt.Errorf("%w: HTTP %d", music.ErrInvalidRequest, resp.StatusCode)
+		startedAt := time.Now()
+		resp, requestErr := c.httpClient.Do(req)
+		duration := time.Since(startedAt)
 
-		case http.StatusTooManyRequests:
-			return fmt.Errorf("%w: HTTP %d", music.ErrRateLimited, resp.StatusCode)
-
-		default:
-			if resp.StatusCode >= http.StatusInternalServerError {
-				return fmt.Errorf("%w: HTTP %d", music.ErrUnavailable, resp.StatusCode)
+		if requestErr != nil {
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
 			}
 
-			return fmt.Errorf("musicbrainz: unexpected HTTP status %d", resp.StatusCode)
+			log.Printf(
+				"musicbrainz: request failed attempt=%d/%d duration=%s error_type=%T",
+				attempt,
+				maxAttempts,
+				duration,
+				requestErr,
+			)
+
+			if requestCtx.Err() != nil {
+				return c.requestContextError(ctx, requestCtx.Err())
+			}
+
+			if attempt == maxAttempts {
+				return fmt.Errorf(
+					"%w: execute request: %w",
+					music.ErrUnavailable,
+					requestErr,
+				)
+			}
+
+			if err := c.waitForRetry(requestCtx, c.backoffDelay(attempt)); err != nil {
+				return c.requestContextError(ctx, err)
+			}
+
+			continue
+		}
+
+		log.Printf(
+			"musicbrainz: request completed attempt=%d/%d status=%d duration=%s",
+			attempt,
+			maxAttempts,
+			resp.StatusCode,
+			duration,
+		)
+
+		if resp.StatusCode < http.StatusOK ||
+			resp.StatusCode >= http.StatusMultipleChoices {
+			statusErr := statusError(resp.StatusCode)
+			retryable := isRetryableStatus(resp.StatusCode)
+			retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+
+			globalCooldown := strings.EqualFold(
+				strings.TrimSpace(resp.Header.Get("x-ratelimit-who")),
+				"global",
+			)
+
+			_ = resp.Body.Close()
+
+			if retryable && retryAfter > 0 && globalCooldown {
+				c.extendCooldown(retryAfter)
+			}
+
+			if retryable && attempt < maxAttempts {
+				delay := c.backoffDelay(attempt)
+
+				if retryAfter > 0 && !globalCooldown {
+					delay = retryAfter
+				}
+
+				log.Printf(
+					"musicbrainz: retry scheduled attempt=%d/%d status=%d delay=%s global_cooldown=%t",
+					attempt+1,
+					maxAttempts,
+					resp.StatusCode,
+					delay,
+					globalCooldown,
+				)
+
+				// For a global cooldown, the next rate-limit check
+				// performs the wait and reserves a new request slot.
+				if !globalCooldown || retryAfter <= 0 {
+					if err := c.waitForRetry(requestCtx, delay); err != nil {
+						return c.requestContextError(ctx, err)
+					}
+				}
+
+				continue
+			}
+
+			return statusErr
+		}
+
+		body, err := io.ReadAll(
+			io.LimitReader(resp.Body, maxResponseSize+1),
+		)
+		closeErr := resp.Body.Close()
+
+		if err != nil {
+			log.Printf(
+				"musicbrainz: response read failed attempt=%d/%d duration=%s",
+				attempt,
+				maxAttempts,
+				time.Since(startedAt),
+			)
+
+			if requestCtx.Err() != nil {
+				return c.requestContextError(ctx, requestCtx.Err())
+			}
+
+			if attempt == maxAttempts {
+				return fmt.Errorf(
+					"%w: read response: %w",
+					music.ErrUnavailable,
+					err,
+				)
+			}
+
+			if retryErr := c.waitForRetry(requestCtx, c.backoffDelay(attempt)); retryErr != nil {
+				return c.requestContextError(ctx, retryErr)
+			}
+
+			continue
+		}
+
+		if closeErr != nil {
+			log.Printf("musicbrainz: close response body: %v", closeErr)
+		}
+
+		if len(body) > maxResponseSize {
+			return fmt.Errorf(
+				"musicbrainz: response exceeds maximum size of %d bytes",
+				maxResponseSize,
+			)
+		}
+
+		if err := json.Unmarshal(body, result); err != nil {
+			return fmt.Errorf("musicbrainz: decode response: %w", err)
+		}
+
+		return nil
+	}
+
+	return music.ErrUnavailable
+}
+
+func statusError(statusCode int) error {
+	switch statusCode {
+	case http.StatusNotFound:
+		return fmt.Errorf("%w: HTTP %d", music.ErrNotFound, statusCode)
+
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return fmt.Errorf("%w: HTTP %d", music.ErrInvalidRequest, statusCode)
+
+	case http.StatusTooManyRequests:
+		return fmt.Errorf("%w: HTTP %d", music.ErrRateLimited, statusCode)
+
+	default:
+		if statusCode >= http.StatusInternalServerError {
+			return fmt.Errorf("%w: HTTP %d", music.ErrUnavailable, statusCode)
+		}
+
+		return fmt.Errorf("musicbrainz: unexpected HTTP status %d", statusCode)
+	}
+}
+
+func isRetryableStatus(statusCode int) bool {
+	return statusCode == http.StatusTooManyRequests ||
+		statusCode >= http.StatusInternalServerError
+}
+
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+
+	if seconds, err := time.ParseDuration(value + "s"); err == nil && seconds >= 0 {
+		return seconds
+	}
+
+	retryAt, err := http.ParseTime(value)
+	if err != nil {
+		return 0
+	}
+
+	delay := retryAt.Sub(now)
+	if delay < 0 {
+		return 0
+	}
+
+	return delay
+}
+
+func (c *Client) backoffDelay(attempt int) time.Duration {
+	base := c.retryBaseDelay
+	if base <= 0 {
+		base = defaultRetryDelay
+	}
+
+	delay := base
+	for i := 1; i < attempt; i++ {
+		delay *= 2
+		if delay >= maxRetryDelay {
+			delay = maxRetryDelay
+			break
 		}
 	}
 
-	body, err := io.ReadAll(
-		io.LimitReader(resp.Body, maxResponseSize+1),
-	)
-	if err != nil {
-		return fmt.Errorf("musicbrainz: read response: %w", err)
+	if delay > maxRetryDelay {
+		delay = maxRetryDelay
 	}
 
-	if len(body) > maxResponseSize {
-		return fmt.Errorf(
-			"musicbrainz: response exceeds maximum size of %d bytes",
-			maxResponseSize,
-		)
+	// Jitter in the range [50%, 150%] of the calculated delay.
+	jitterRange := int64(delay / 2)
+	if jitterRange <= 0 {
+		return delay
 	}
 
-	if err := json.Unmarshal(body, result); err != nil {
-		return fmt.Errorf("musicbrainz: decode response: %w", err)
+	jitter := time.Duration(rand.Int63n(jitterRange + 1))
+	return delay/2 + jitter
+}
+
+func (c *Client) waitForRetry(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return ctx.Err()
 	}
 
-	return nil
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return ctx.Err()
+	}
+}
+
+func (c *Client) requestContextError(parentCtx context.Context, err error) error {
+	if errors.Is(parentCtx.Err(), context.Canceled) {
+		return context.Canceled
+	}
+
+	if errors.Is(parentCtx.Err(), context.DeadlineExceeded) {
+		return context.DeadlineExceeded
+	}
+
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+
+	return fmt.Errorf("%w: request deadline exceeded: %w", music.ErrUnavailable, err)
 }
