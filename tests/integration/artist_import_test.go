@@ -231,8 +231,7 @@ func TestArtistImportIntegration(t *testing.T) {
 	})
 
 	t.Run("provider_error_does_not_create_artist", func(t *testing.T) {
-		providerErr := errors.New("MusicBrainz unavailable")
-
+		providerErr := fmt.Errorf("%w: HTTP 503", music.ErrUnavailable)
 		provider := &artistImportTestProvider{
 			err: providerErr,
 		}
@@ -240,12 +239,12 @@ func TestArtistImportIntegration(t *testing.T) {
 		service := importer.New(provider, repository)
 
 		_, _, err := service.ImportArtist(ctx, providerErrorExternalID)
+		if !errors.Is(err, music.ErrUnavailable) {
+			t.Fatalf("expected music.ErrUnavailable, got %v", err)
+		}
+
 		if !errors.Is(err, providerErr) {
-			t.Fatalf(
-				"expected provider error %v, got %v",
-				providerErr,
-				err,
-			)
+			t.Fatalf("expected original provider error, got %v", err)
 		}
 
 		if provider.calls != 1 {
