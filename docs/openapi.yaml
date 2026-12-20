@@ -33,6 +33,8 @@ tags:
     description: Private user notes
   - name: Playlists
     description: Current user's personal playlists
+  - name: MusicBrainz
+    description: Search the MusicBrainz catalog (admin only)
 
 security:
   - BearerAuth: []
@@ -338,6 +340,92 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           description: MusicBrainz is temporarily unavailable or rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/musicbrainz/artists/search:
+    get:
+      tags: [MusicBrainz]
+      summary: Search MusicBrainz artists (admin only)
+      description: Searches MusicBrainz without modifying the local NoisePlace catalog.
+      operationId: searchMusicBrainzArtists
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: MusicBrainz artist search query (1–200 characters).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MusicBrainzArtistSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: MusicBrainz returned an invalid response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: MusicBrainz search is unavailable or rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/musicbrainz/releases/search:
+    get:
+      tags: [MusicBrainz]
+      summary: Search MusicBrainz releases (admin only)
+      description: Searches MusicBrainz without modifying the local NoisePlace catalog.
+      operationId: searchMusicBrainzReleases
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: MusicBrainz release search query (1–200 characters).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MusicBrainzReleaseSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: MusicBrainz returned an invalid response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: MusicBrainz search is unavailable or rate limited
           content:
             application/json:
               schema:
@@ -1670,6 +1758,88 @@ components:
           format: uuid
           description: MusicBrainz release identifier
           example: b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d
+
+
+    MusicBrainzArtistSearchItem:
+      type: object
+      required: [external_id, name, sort_name, country, disambiguation]
+      properties:
+        external_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sort_name:
+          type: string
+        country:
+          type: string
+        disambiguation:
+          type: string
+
+    MusicBrainzReleaseArtistCredit:
+      type: object
+      required: [external_id, name, join_phrase, position]
+      properties:
+        external_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        join_phrase:
+          type: string
+        position:
+          type: integer
+          format: int32
+
+    MusicBrainzReleaseSearchItem:
+      type: object
+      required: [external_id, title, type, date, country, artist_credits]
+      properties:
+        external_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/ReleaseType"
+        date:
+          type: string
+        country:
+          type: string
+        artist_credits:
+          type: array
+          items:
+            $ref: "#/components/schemas/MusicBrainzReleaseArtistCredit"
+
+    MusicBrainzArtistSearchResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MusicBrainzArtistSearchItem"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    MusicBrainzReleaseSearchResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MusicBrainzReleaseSearchItem"
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
 
     ArtistRequest:
       type: object

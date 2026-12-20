@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	sqldb "music-platform/internal/database/sqlc"
+	"music-platform/internal/music"
 	"music-platform/internal/music/importer"
 
 	"github.com/go-chi/chi/v5"
@@ -12,11 +13,12 @@ import (
 )
 
 type Handler struct {
-	db              *pgxpool.Pool
-	queries         *sqldb.Queries
-	jwtSecret       string
-	artistImporter  *importer.Service
-	releaseImporter *importer.ReleaseImportService
+	db                  *pgxpool.Pool
+	queries             *sqldb.Queries
+	jwtSecret           string
+	artistImporter      *importer.Service
+	releaseImporter     *importer.ReleaseImportService
+	musicSearchProvider music.PaginatedSearchProvider
 }
 
 func NewRouter(db *pgxpool.Pool, jwtSecret string) http.Handler {
@@ -47,6 +49,10 @@ func NewRouterWithProviders(
 
 	if artistProvider != nil {
 		h.artistImporter = importer.New(artistProvider, repository)
+
+		if searchProvider, ok := artistProvider.(music.PaginatedSearchProvider); ok {
+			h.musicSearchProvider = searchProvider
+		}
 	}
 
 	if releaseProvider != nil {
@@ -86,6 +92,7 @@ func NewRouterWithProviders(
 	h.registerArtistRoutes(r)
 	h.registerReleaseRoutes(r)
 	h.registerReleaseImportRoutes(r)
+	h.registerMusicBrainzSearchRoutes(r)
 	h.registerRatingRoutes(r)
 	h.registerNotesRoutes(r)
 	h.registerPlaylistRoutes(r)
