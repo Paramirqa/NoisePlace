@@ -57,6 +57,46 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 	return i, err
 }
 
+const getPublicUserProfile = `-- name: GetPublicUserProfile :one
+SELECT
+    id,
+    username,
+    display_name,
+    bio,
+    is_profile_public,
+    is_library_public,
+    created_at
+FROM users
+WHERE username = $1
+  AND is_profile_public = TRUE
+LIMIT 1
+`
+
+type GetPublicUserProfileRow struct {
+	ID              int64              `json:"id"`
+	Username        string             `json:"username"`
+	DisplayName     pgtype.Text        `json:"display_name"`
+	Bio             pgtype.Text        `json:"bio"`
+	IsProfilePublic bool               `json:"is_profile_public"`
+	IsLibraryPublic bool               `json:"is_library_public"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) GetPublicUserProfile(ctx context.Context, username string) (GetPublicUserProfileRow, error) {
+	row := q.db.QueryRow(ctx, getPublicUserProfile, username)
+	var i GetPublicUserProfileRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.DisplayName,
+		&i.Bio,
+		&i.IsProfilePublic,
+		&i.IsLibraryPublic,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT
     id,
@@ -215,6 +255,85 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.ID,
 		&i.Username,
 		&i.Email,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users
+SET
+    display_name = CASE
+        WHEN $1::boolean
+            THEN $2::text
+        ELSE display_name
+    END,
+    bio = CASE
+        WHEN $3::boolean
+            THEN $4::text
+        ELSE bio
+    END,
+    is_profile_public = COALESCE(
+        $5::boolean,
+        is_profile_public
+    ),
+    is_library_public = COALESCE(
+        $6::boolean,
+        is_library_public
+    ),
+    updated_at = NOW()
+WHERE id = $7
+RETURNING
+    id,
+    username,
+    display_name,
+    bio,
+    is_profile_public,
+    is_library_public,
+    created_at,
+    updated_at
+`
+
+type UpdateUserProfileParams struct {
+	UpdateDisplayName bool        `json:"update_display_name"`
+	DisplayName       pgtype.Text `json:"display_name"`
+	UpdateBio         bool        `json:"update_bio"`
+	Bio               pgtype.Text `json:"bio"`
+	IsProfilePublic   pgtype.Bool `json:"is_profile_public"`
+	IsLibraryPublic   pgtype.Bool `json:"is_library_public"`
+	ID                int64       `json:"id"`
+}
+
+type UpdateUserProfileRow struct {
+	ID              int64              `json:"id"`
+	Username        string             `json:"username"`
+	DisplayName     pgtype.Text        `json:"display_name"`
+	Bio             pgtype.Text        `json:"bio"`
+	IsProfilePublic bool               `json:"is_profile_public"`
+	IsLibraryPublic bool               `json:"is_library_public"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UpdateUserProfileRow, error) {
+	row := q.db.QueryRow(ctx, updateUserProfile,
+		arg.UpdateDisplayName,
+		arg.DisplayName,
+		arg.UpdateBio,
+		arg.Bio,
+		arg.IsProfilePublic,
+		arg.IsLibraryPublic,
+		arg.ID,
+	)
+	var i UpdateUserProfileRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.DisplayName,
+		&i.Bio,
+		&i.IsProfilePublic,
+		&i.IsLibraryPublic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

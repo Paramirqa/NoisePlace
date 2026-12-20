@@ -38,6 +38,7 @@ type Querier interface {
 	GetArtistRating(ctx context.Context, arg GetArtistRatingParams) (UserArtistRating, error)
 	GetArtistRatingStats(ctx context.Context, artistID int64) (GetArtistRatingStatsRow, error)
 	GetPlaylistForUpdate(ctx context.Context, arg GetPlaylistForUpdateParams) (int64, error)
+	GetPublicUserProfile(ctx context.Context, username string) (GetPublicUserProfileRow, error)
 	GetRelease(ctx context.Context, id int64) (Release, error)
 	GetReleaseArtists(ctx context.Context, releaseID int64) ([]GetReleaseArtistsRow, error)
 	GetReleaseArtistsByReleaseIDs(ctx context.Context, releaseIds []int64) ([]GetReleaseArtistsByReleaseIDsRow, error)
@@ -70,6 +71,7 @@ type Querier interface {
 	UpdateReleaseArtist(ctx context.Context, arg UpdateReleaseArtistParams) (int64, error)
 	UpdateReleaseNote(ctx context.Context, arg UpdateReleaseNoteParams) (int64, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
+	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UpdateUserProfileRow, error)
 	UpsertArtistRating(ctx context.Context, arg UpsertArtistRatingParams) (UserArtistRating, error)
 	UpsertReleaseRating(ctx context.Context, arg UpsertReleaseRatingParams) (UserReleaseRating, error)
 }
