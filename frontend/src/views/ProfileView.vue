@@ -46,7 +46,24 @@ async function loadProfile() {
       errorMessage.value = 'Войдите в аккаунт, чтобы посмотреть профиль.'
       return
     }
-    profile.value = await usersApi.getPublicProfile(currentUser.username)
+    try {
+      profile.value = await usersApi.getPublicProfile(currentUser.username)
+    } catch (error) {
+      // The public endpoint may hide a private profile. Keep the owner page editable.
+      if (error instanceof ApiError && error.status === 404) {
+        profile.value = {
+          id: Number(currentUser.id),
+          username: currentUser.username,
+          display_name: null,
+          bio: null,
+          is_profile_public: false,
+          is_library_public: false,
+          created_at: currentUser.created_at ?? '',
+        }
+      } else {
+        throw error
+      }
+    }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Не удалось загрузить профиль.'
   } finally {
