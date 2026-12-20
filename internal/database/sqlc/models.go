@@ -71,13 +71,17 @@ type ReleaseExternalID struct {
 }
 
 type User struct {
-	ID           int64              `json:"id"`
-	Username     string             `json:"username"`
-	Email        string             `json:"email"`
-	PasswordHash string             `json:"password_hash"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	Role         string             `json:"role"`
+	ID              int64              `json:"id"`
+	Username        string             `json:"username"`
+	Email           string             `json:"email"`
+	PasswordHash    string             `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	Role            string             `json:"role"`
+	DisplayName     pgtype.Text        `json:"display_name"`
+	Bio             pgtype.Text        `json:"bio"`
+	IsProfilePublic bool               `json:"is_profile_public"`
+	IsLibraryPublic bool               `json:"is_library_public"`
 }
 
 type UserArtistNote struct {
