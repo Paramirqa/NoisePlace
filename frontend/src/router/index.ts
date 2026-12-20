@@ -5,6 +5,7 @@ import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import HomeView from '@/views/HomeView.vue'
 import ProfileView from '@/views/ProfileView.vue'
+import PublicProfileView from '@/views/PublicProfileView.vue'
 import SectionView from '@/views/SectionView.vue'
 import CatalogView from '@/views/CatalogView.vue'
 import ArtistDetailView from '@/views/ArtistDetailView.vue'
@@ -49,6 +50,7 @@ const router = createRouter({
     { path: '/playlists', redirect: { name: 'library' } },
     { path: '/favorites', redirect: { name: 'library' } },
     { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
+    { path: '/users/:username', name: 'public-profile', component: PublicProfileView },
     { path: '/login', name: 'login', component: LoginView, meta: { guestOnly: true } },
     { path: '/register', name: 'register', component: RegisterView, meta: { guestOnly: true } },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },
