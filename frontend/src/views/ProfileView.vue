@@ -5,11 +5,11 @@ import PageContainer from '@/components/ui/PageContainer.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import LoadingIndicator from '@/components/ui/LoadingIndicator.vue'
-import { ApiError, usersApi, type UpdatedUserProfile } from '@/api/users'
+import { ApiError, usersApi, type PublicUserProfile } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
-const profile = ref<UpdatedUserProfile | null>(null)
+const profile = ref<PublicUserProfile | null>(null)
 const loading = ref(true)
 const saving = ref(false)
 const isEditing = ref(false)
