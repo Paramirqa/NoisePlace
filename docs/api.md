@@ -482,6 +482,138 @@ GET /api/v1/artists?query=atl&limit=20&offset=0
 - `503 Service Unavailable` — MusicBrainz временно недоступен или ограничил частоту запросов.
 - `500 Internal Server Error` — внутренняя ошибка импорта.
 
+### Поиск в MusicBrainz
+
+NoisePlace предоставляет административные endpoints для поиска исполнителей и релизов во внешнем каталоге MusicBrainz.
+
+Поиск не изменяет локальный каталог NoisePlace. Для добавления найденной записи используются отдельные endpoints импорта.
+
+Оба endpoint требуют роль `Admin`.
+
+#### GET `/api/v1/musicbrainz/artists/search`
+
+**Доступ:** Admin
+
+Ищет исполнителей во внешнем каталоге MusicBrainz.
+
+**Query-параметры:**
+
+| Параметр | Тип | Обязательный | По умолчанию | Ограничения |
+|---|---|---|---|---|
+| `q` | string | Да | — | Непустая строка, максимум 200 байт |
+| `limit` | integer | Нет | 20 | 1–100 |
+| `offset` | integer | Нет | 0 | Неотрицательное число |
+
+Пример:
+
+```http
+GET /api/v1/musicbrainz/artists/search?q=Radiohead&limit=20&offset=0
+```
+
+Пробелы в начале и конце `q` удаляются.
+
+**Успешный ответ:** `200 OK`
+
+```json
+{
+  "items": [
+    {
+      "external_id": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+      "name": "The Beatles",
+      "sort_name": "Beatles, The",
+      "country": "GB",
+      "disambiguation": "English rock band"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+Поля результата:
+
+- `external_id` — MusicBrainz ID исполнителя.
+- `name` — имя исполнителя.
+- `sort_name` — имя для сортировки.
+- `country` — код страны.
+- `disambiguation` — дополнительная информация для различения исполнителей.
+
+#### GET `/api/v1/musicbrainz/releases/search`
+
+**Доступ:** Admin
+
+Ищет релизы во внешнем каталоге MusicBrainz. Результат содержит artist credits в исходном порядке.
+
+**Query-параметры:**
+
+| Параметр | Тип | Обязательный | По умолчанию | Ограничения |
+|---|---|---|---|---|
+| `q` | string | Да | — | Непустая строка, максимум 200 байт |
+| `limit` | integer | Нет | 20 | 1–100 |
+| `offset` | integer | Нет | 0 | Неотрицательное число |
+
+Пример:
+
+```http
+GET /api/v1/musicbrainz/releases/search?q=OK%20Computer&limit=20&offset=0
+```
+
+**Успешный ответ:** `200 OK`
+
+```json
+{
+  "items": [
+    {
+      "external_id": "9a4e3b9c-8f8e-4a2a-9f8e-123456789abc",
+      "title": "OK Computer",
+      "type": "album",
+      "date": "1997-06-16",
+      "country": "GB",
+      "artist_credits": [
+        {
+          "external_id": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
+          "name": "Radiohead",
+          "join_phrase": "",
+          "position": 0
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+Поля результата:
+
+- `external_id` — MusicBrainz ID релиза.
+- `title` — название релиза.
+- `type` — тип релиза.
+- `date` — дата релиза, если она доступна.
+- `country` — код страны.
+- `artist_credits` — список исполнителей, указанных в artist credits.
+
+Поля `artist_credits`:
+
+- `external_id` — MusicBrainz ID исполнителя.
+- `name` — имя исполнителя в artist credit.
+- `join_phrase` — строка между именами исполнителей, например `&` или `feat.`.
+- `position` — позиция исполнителя в исходном списке, начиная с `0`.
+
+**Общие ошибки обоих endpoints:**
+
+- `400 Bad Request` — отсутствует или некорректен `q`, либо некорректны параметры пагинации.
+- `401 Unauthorized` — отсутствует или недействителен токен.
+- `403 Forbidden` — пользователь не имеет роли `admin`.
+- `502 Bad Gateway` — ошибка ответа MusicBrainz или некорректный результат поиска.
+- `503 Service Unavailable` — MusicBrainz временно недоступен, ограничил частоту запросов или поиск не настроен.
+
+Если совпадений нет, сервер возвращает `200 OK` с пустым массивом `items`.
+
+Поиск во внешнем каталоге не создаёт и не обновляет записи NoisePlace. Для импорта найденного исполнителя или релиза необходимо использовать соответствующие endpoints импорта.
+
 ### POST `/api/v1/releases`
 
 **Доступ:** Admin
