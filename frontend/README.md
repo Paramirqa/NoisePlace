@@ -139,23 +139,57 @@ npm run test:watch
 
 ## Работа с Backend
 
-Frontend взаимодействует с Backend посредством HTTP-запросов.
+Frontend обращается к Backend API по базовому адресу `VITE_API_URL`. По умолчанию используется `http://localhost:8080/api/v1`, поэтому при локальном запуске backend должен быть доступен на порту `8080`. Для Docker Compose используется относительный адрес `/api/v1`: запросы проксируются Vite на сервис `app` внутри сети Compose. Браузеру не требуется знать внутреннее DNS-имя контейнера.
 
-Адрес Backend API рекомендуется задавать через переменные окружения.
+## Запуск всего проекта через Docker Compose
 
-Например, файл `.env`:
+Из корня репозитория создайте локальный файл окружения:
 
-```env
-VITE_API_URL=http://localhost:8000
+```bash
+cp .env.example .env
 ```
 
-Получить значение переменной в приложении можно следующим образом:
+Замените `POSTGRES_PASSWORD` и `JWT_SECRET` в `.env` на собственные значения. `JWT_SECRET` должен содержать не менее 32 символов. Файл `.env` не следует добавлять в Git.
 
-```typescript
-const apiUrl = import.meta.env.VITE_API_URL;
+Соберите образы и запустите сервисы:
+
+```bash
+docker compose up --build
 ```
 
-Фактический адрес API зависит от конфигурации серверной части проекта.
+После запуска:
+
+- Frontend: http://localhost:5173
+- Backend API: http://localhost:8080
+
+Frontend работает в режиме Vite development server. Исходники монтируются в контейнер, поэтому изменения в `frontend/src` подхватываются автоматически. Зависимости устанавливаются командой `npm ci` во время сборки образа и хранятся в отдельном volume `frontend_node_modules`.
+
+Vite проксирует запросы `/api/*` на `http://app:8080` внутри сети Compose. В браузере используется `/api/v1`, поэтому CORS для локального frontend/backend взаимодействия не требуется.
+
+Остановить контейнеры, сохранив данные PostgreSQL:
+
+```bash
+docker compose down
+```
+
+Пересобрать frontend после изменения `package.json` или `package-lock.json`:
+
+```bash
+docker compose build frontend
+docker compose up -d frontend
+```
+
+Для полного удаления контейнеров и volume с данными БД (необратимо):
+
+```bash
+docker compose down -v
+```
+
+Для просмотра логов frontend:
+
+```bash
+docker compose logs -f frontend
+```
 
 ## Полезные команды
 
