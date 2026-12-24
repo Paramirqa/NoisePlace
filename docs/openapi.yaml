@@ -177,13 +177,34 @@ paths:
       summary: List and search artists
       operationId: searchArtists
       security: []
+      description: |
+        Searches the local artist catalog by a case-insensitive substring of the
+        normalized artist name. Results are ordered by normalized name and then
+        by artist ID ascending for stable pagination.
       parameters:
         - name: query
           in: query
           required: false
-          description: Optional artist name search query
+          description: Optional substring to search for in the normalized artist name.
           schema:
             type: string
+          example: atl
+        - name: sort_by
+          in: query
+          required: false
+          description: Artist sort field. Only `name` is supported.
+          schema:
+            type: string
+            enum: [name]
+            default: name
+        - name: sort_order
+          in: query
+          required: false
+          description: Sort direction.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -549,13 +570,50 @@ paths:
       summary: List and search releases
       operationId: searchReleases
       security: []
+      description: |
+        Searches release titles using a case-insensitive substring match.
+        Optional release type and artist filters can be combined with the query.
+        The total count reflects all active filters, before pagination.
+        Releases without a release date are placed last when sorting by date.
       parameters:
         - name: query
           in: query
           required: false
-          description: Optional release title search query
+          description: Optional case-insensitive substring to search for in the release title.
           schema:
             type: string
+          example: noise
+        - name: release_type
+          in: query
+          required: false
+          description: Filter by release type. The value is case-insensitive.
+          schema:
+            $ref: "#/components/schemas/ReleaseType"
+        - name: artist_id
+          in: query
+          required: false
+          description: Filter to releases associated with this artist ID. Must be positive.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+          example: 42
+        - name: sort_by
+          in: query
+          required: false
+          description: Sort field.
+          schema:
+            type: string
+            enum: [release_date, title]
+            default: release_date
+        - name: sort_order
+          in: query
+          required: false
+          description: Sort direction.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:

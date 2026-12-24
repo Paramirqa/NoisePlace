@@ -358,7 +358,7 @@ GET /api/v1/artists?query=atl&sort_by=name&sort_order=asc&limit=20&offset=0
 
 **Возможные ошибки:**
 
-- `400 Bad Request` — некорректные параметры пагинации.
+- `400 Bad Request` — некорректные параметры пагинации или сортировки.
 - `500 Internal Server Error` — ошибка поиска.
 
 ### GET `/api/v1/artists/{id}/releases`
