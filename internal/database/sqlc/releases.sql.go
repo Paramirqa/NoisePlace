@@ -13,12 +13,31 @@ import (
 
 const countSearchReleases = `-- name: CountSearchReleases :one
 SELECT COUNT(*)::BIGINT
-FROM releases
-WHERE title ILIKE '%' || $1::TEXT || '%'
+FROM releases AS r
+WHERE r.title ILIKE '%' || $1::TEXT || '%'
+  AND (
+      $2::TEXT IS NULL
+      OR r.release_type = $2::TEXT
+  )
+  AND (
+      $3::BIGINT IS NULL
+      OR EXISTS (
+          SELECT 1
+          FROM release_artists AS ra
+          WHERE ra.release_id = r.id
+            AND ra.artist_id = $3::BIGINT
+      )
+  )
 `
 
-func (q *Queries) CountSearchReleases(ctx context.Context, query string) (int64, error) {
-	row := q.db.QueryRow(ctx, countSearchReleases, query)
+type CountSearchReleasesParams struct {
+	Query       string      `json:"query"`
+	ReleaseType pgtype.Text `json:"release_type"`
+	ArtistID    pgtype.Int8 `json:"artist_id"`
+}
+
+func (q *Queries) CountSearchReleases(ctx context.Context, arg CountSearchReleasesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSearchReleases, arg.Query, arg.ReleaseType, arg.ArtistID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -26,18 +45,18 @@ func (q *Queries) CountSearchReleases(ctx context.Context, query string) (int64,
 
 const createRelease = `-- name: CreateRelease :one
 INSERT INTO releases (
-title,
-release_type,
-release_date,
-description,
-cover_url
+    title,
+    release_type,
+    release_date,
+    description,
+    cover_url
 )
 VALUES (
-$1,
-$2,
-$3,
-$4,
-$5
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
 )
 RETURNING id, title, release_type, release_date, description, cover_url, created_at, updated_at
 `
@@ -109,22 +128,73 @@ func (q *Queries) GetRelease(ctx context.Context, id int64) (Release, error) {
 }
 
 const searchReleases = `-- name: SearchReleases :many
-SELECT id, title, release_type, release_date, description, cover_url, created_at, updated_at
-FROM releases
-WHERE title ILIKE '%' || $1::TEXT || '%'
-ORDER BY release_date DESC NULLS LAST, title, id
-LIMIT $3::INTEGER
-OFFSET $2::INTEGER
+SELECT r.id, r.title, r.release_type, r.release_date, r.description, r.cover_url, r.created_at, r.updated_at
+FROM releases AS r
+WHERE r.title ILIKE '%' || $1::TEXT || '%'
+  AND (
+      $2::TEXT IS NULL
+      OR r.release_type = $2::TEXT
+  )
+  AND (
+      $3::BIGINT IS NULL
+      OR EXISTS (
+          SELECT 1
+          FROM release_artists AS ra
+          WHERE ra.release_id = r.id
+            AND ra.artist_id = $3::BIGINT
+      )
+  )
+ORDER BY
+    CASE
+        WHEN $4::TEXT = 'title'
+         AND $5::TEXT = 'asc'
+        THEN r.title
+    END ASC,
+    CASE
+        WHEN $4::TEXT = 'title'
+         AND $5::TEXT = 'desc'
+        THEN r.title
+    END DESC,
+    CASE
+        WHEN $4::TEXT = 'release_date'
+         AND $5::TEXT = 'asc'
+        THEN r.release_date
+    END ASC NULLS LAST,
+    CASE
+        WHEN $4::TEXT = 'release_date'
+         AND $5::TEXT = 'desc'
+        THEN r.release_date
+    END DESC NULLS LAST,
+    CASE
+        WHEN $4::TEXT = 'title'
+        THEN r.release_date
+    END DESC NULLS LAST,
+    r.title ASC,
+    r.id ASC
+LIMIT $7::INTEGER
+OFFSET $6::INTEGER
 `
 
 type SearchReleasesParams struct {
-	Query      string `json:"query"`
-	PageOffset int32  `json:"page_offset"`
-	PageLimit  int32  `json:"page_limit"`
+	Query       string      `json:"query"`
+	ReleaseType pgtype.Text `json:"release_type"`
+	ArtistID    pgtype.Int8 `json:"artist_id"`
+	SortBy      string      `json:"sort_by"`
+	SortOrder   string      `json:"sort_order"`
+	PageOffset  int32       `json:"page_offset"`
+	PageLimit   int32       `json:"page_limit"`
 }
 
 func (q *Queries) SearchReleases(ctx context.Context, arg SearchReleasesParams) ([]Release, error) {
-	rows, err := q.db.Query(ctx, searchReleases, arg.Query, arg.PageOffset, arg.PageLimit)
+	rows, err := q.db.Query(ctx, searchReleases,
+		arg.Query,
+		arg.ReleaseType,
+		arg.ArtistID,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -155,12 +225,12 @@ func (q *Queries) SearchReleases(ctx context.Context, arg SearchReleasesParams) 
 const updateRelease = `-- name: UpdateRelease :one
 UPDATE releases
 SET
-title = $1,
-release_type = $2,
-release_date = $3,
-description = $4,
-cover_url = $5,
-updated_at = NOW()
+    title = $1,
+    release_type = $2,
+    release_date = $3,
+    description = $4,
+    cover_url = $5,
+    updated_at = NOW()
 WHERE id = $6
 RETURNING id, title, release_type, release_date, description, cover_url, created_at, updated_at
 `

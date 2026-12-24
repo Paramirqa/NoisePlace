@@ -99,19 +99,38 @@ const searchArtists = `-- name: SearchArtists :many
 SELECT id, name, normalized_name, sort_name, description, image_url, created_at, updated_at
 FROM artists
 WHERE normalized_name LIKE '%' || $1::TEXT || '%'
-ORDER BY normalized_name, id
-LIMIT $3::INTEGER
-OFFSET $2::INTEGER
+ORDER BY
+    CASE
+        WHEN $2::TEXT = 'name'
+         AND $3::TEXT = 'asc'
+        THEN normalized_name
+    END ASC,
+    CASE
+        WHEN $2::TEXT = 'name'
+         AND $3::TEXT = 'desc'
+        THEN normalized_name
+    END DESC,
+    id ASC
+LIMIT $5::INTEGER
+OFFSET $4::INTEGER
 `
 
 type SearchArtistsParams struct {
 	Query      string `json:"query"`
+	SortBy     string `json:"sort_by"`
+	SortOrder  string `json:"sort_order"`
 	PageOffset int32  `json:"page_offset"`
 	PageLimit  int32  `json:"page_limit"`
 }
 
 func (q *Queries) SearchArtists(ctx context.Context, arg SearchArtistsParams) ([]Artist, error) {
-	rows, err := q.db.Query(ctx, searchArtists, arg.Query, arg.PageOffset, arg.PageLimit)
+	rows, err := q.db.Query(ctx, searchArtists,
+		arg.Query,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

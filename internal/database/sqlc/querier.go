@@ -17,7 +17,7 @@ type Querier interface {
 	AddReleaseToPlaylist(ctx context.Context, arg AddReleaseToPlaylistParams) (PlaylistRelease, error)
 	CountArtistReleases(ctx context.Context, artistID int64) (int64, error)
 	CountSearchArtists(ctx context.Context, query string) (int64, error)
-	CountSearchReleases(ctx context.Context, query string) (int64, error)
+	CountSearchReleases(ctx context.Context, arg CountSearchReleasesParams) (int64, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	// Artist notes
 	CreateArtistNote(ctx context.Context, arg CreateArtistNoteParams) error
