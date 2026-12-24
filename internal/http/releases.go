@@ -206,12 +206,14 @@ func (h *Handler) getRelease(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	params := r.URL.Query()
+
+	query := strings.TrimSpace(params.Get("query"))
 
 	limit := int32(20)
 	offset := int32(0)
 
-	if value := r.URL.Query().Get("limit"); value != "" {
+	if value := params.Get("limit"); value != "" {
 		parsed, err := strconv.ParseInt(value, 10, 32)
 		if err != nil || parsed < 1 || parsed > 100 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -219,11 +221,10 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-
 		limit = int32(parsed)
 	}
 
-	if value := r.URL.Query().Get("offset"); value != "" {
+	if value := params.Get("offset"); value != "" {
 		parsed, err := strconv.ParseInt(value, 10, 32)
 		if err != nil || parsed < 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -231,18 +232,75 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-
 		offset = int32(parsed)
 	}
 
-	releases, err := h.queries.SearchReleases(
-		r.Context(),
-		sqldb.SearchReleasesParams{
-			Query:      query,
-			PageLimit:  limit,
-			PageOffset: offset,
-		},
-	)
+	var releaseType pgtype.Text
+	if value := strings.ToLower(strings.TrimSpace(params.Get("release_type"))); value != "" {
+		if !validReleaseTypes[value] {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "invalid release_type",
+			})
+			return
+		}
+
+		releaseType = pgtype.Text{
+			String: value,
+			Valid:  true,
+		}
+	}
+
+	var artistID pgtype.Int8
+	if value := params.Get("artist_id"); value != "" {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "artist_id must be a positive integer",
+			})
+			return
+		}
+
+		artistID = pgtype.Int8{
+			Int64: parsed,
+			Valid: true,
+		}
+	}
+
+	sortBy := strings.ToLower(strings.TrimSpace(params.Get("sort_by")))
+	if sortBy == "" {
+		sortBy = "release_date"
+	}
+
+	if sortBy != "release_date" && sortBy != "title" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "sort_by must be release_date or title",
+		})
+		return
+	}
+
+	sortOrder := strings.ToLower(strings.TrimSpace(params.Get("sort_order")))
+	if sortOrder == "" {
+		sortOrder = "desc"
+	}
+
+	if sortOrder != "asc" && sortOrder != "desc" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "sort_order must be asc or desc",
+		})
+		return
+	}
+
+	searchParams := sqldb.SearchReleasesParams{
+		Query:       query,
+		ReleaseType: releaseType,
+		ArtistID:    artistID,
+		SortBy:      sortBy,
+		SortOrder:   sortOrder,
+		PageLimit:   limit,
+		PageOffset:  offset,
+	}
+
+	releases, err := h.queries.SearchReleases(r.Context(), searchParams)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "failed to search releases",
@@ -250,7 +308,14 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	total, err := h.queries.CountSearchReleases(r.Context(), query)
+	total, err := h.queries.CountSearchReleases(
+		r.Context(),
+		sqldb.CountSearchReleasesParams{
+			Query:       query,
+			ReleaseType: releaseType,
+			ArtistID:    artistID,
+		},
+	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "failed to count releases",
@@ -262,7 +327,6 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 		releases = []sqldb.Release{}
 	}
 
-	// Подготавливаем пустые списки исполнителей для каждого релиза.
 	artistsByRelease := make(
 		map[int64][]sqldb.GetReleaseArtistsRow,
 		len(releases),
@@ -275,7 +339,6 @@ func (h *Handler) searchReleases(w http.ResponseWriter, r *http.Request) {
 		artistsByRelease[release.ID] = []sqldb.GetReleaseArtistsRow{}
 	}
 
-	// Загружаем исполнителей всех релизов одним запросом.
 	if len(releaseIDs) > 0 {
 		artistRows, err := h.queries.GetReleaseArtistsByReleaseIDs(
 			r.Context(),

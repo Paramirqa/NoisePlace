@@ -27,7 +27,18 @@ LIMIT 1;
 SELECT *
 FROM artists
 WHERE normalized_name LIKE '%' || sqlc.arg(query)::TEXT || '%'
-ORDER BY normalized_name, id
+ORDER BY
+    CASE
+        WHEN sqlc.arg(sort_by)::TEXT = 'name'
+         AND sqlc.arg(sort_order)::TEXT = 'asc'
+        THEN normalized_name
+    END ASC,
+    CASE
+        WHEN sqlc.arg(sort_by)::TEXT = 'name'
+         AND sqlc.arg(sort_order)::TEXT = 'desc'
+        THEN normalized_name
+    END DESC,
+    id ASC
 LIMIT sqlc.arg(page_limit)::INTEGER
 OFFSET sqlc.arg(page_offset)::INTEGER;
 
@@ -43,6 +54,7 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
 
 -- name: CountSearchArtists :one
 SELECT COUNT(*)::BIGINT
