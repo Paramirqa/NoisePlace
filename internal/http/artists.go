@@ -129,12 +129,14 @@ func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
-	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
+	params := r.URL.Query()
+
+	query := strings.ToLower(strings.TrimSpace(params.Get("query")))
 
 	limit := int32(20)
 	offset := int32(0)
 
-	if value := r.URL.Query().Get("limit"); value != "" {
+	if value := params.Get("limit"); value != "" {
 		parsed, err := strconv.ParseInt(value, 10, 32)
 		if err != nil || parsed < 1 || parsed > 100 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -142,11 +144,10 @@ func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-
 		limit = int32(parsed)
 	}
 
-	if value := r.URL.Query().Get("offset"); value != "" {
+	if value := params.Get("offset"); value != "" {
 		parsed, err := strconv.ParseInt(value, 10, 32)
 		if err != nil || parsed < 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -154,15 +155,43 @@ func (h *Handler) searchArtists(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-
 		offset = int32(parsed)
 	}
 
-	artists, err := h.queries.SearchArtists(r.Context(), sqldb.SearchArtistsParams{
-		Query:      query,
-		PageLimit:  limit,
-		PageOffset: offset,
-	})
+	sortBy := strings.ToLower(strings.TrimSpace(params.Get("sort_by")))
+	if sortBy == "" {
+		sortBy = "name"
+	}
+
+	if sortBy != "name" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "sort_by must be name",
+		})
+		return
+	}
+
+	sortOrder := strings.ToLower(strings.TrimSpace(params.Get("sort_order")))
+	if sortOrder == "" {
+		sortOrder = "asc"
+	}
+
+	if sortOrder != "asc" && sortOrder != "desc" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "sort_order must be asc or desc",
+		})
+		return
+	}
+
+	artists, err := h.queries.SearchArtists(
+		r.Context(),
+		sqldb.SearchArtistsParams{
+			Query:      query,
+			SortBy:     sortBy,
+			SortOrder:  sortOrder,
+			PageLimit:  limit,
+			PageOffset: offset,
+		},
+	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "failed to search artists",
